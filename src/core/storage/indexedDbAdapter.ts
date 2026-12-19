@@ -1,11 +1,13 @@
+import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
 
 const DEFAULT_DB_NAME = "nova-builder-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const PROJECTS_STORE = "projects";
 const SETTINGS_STORE = "settings";
+const GENERATIONS_STORE = "generations";
 const SETTINGS_KEY = "app-settings";
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -38,7 +40,7 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
       id: "indexeddb",
       label: "Browser IndexedDB",
       persistent: true,
-      details: `Local-first IndexedDB database ("${dbName}", schema v${DB_VERSION}). Data persists across browser reloads.`,
+      details: `Local-first IndexedDB database ("${dbName}", schema v${DB_VERSION}). Projects, settings, and generation history persist across reloads.`,
     };
   }
 
@@ -64,6 +66,13 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
         }
         if (!db.objectStoreNames.contains(SETTINGS_STORE)) {
           db.createObjectStore(SETTINGS_STORE);
+        }
+        if (!db.objectStoreNames.contains(GENERATIONS_STORE)) {
+          const genStore = db.createObjectStore(GENERATIONS_STORE, {
+            keyPath: "id",
+          });
+          genStore.createIndex("projectId", "projectId", { unique: false });
+          genStore.createIndex("createdAt", "createdAt", { unique: false });
         }
       };
 
@@ -113,9 +122,18 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
 
   public async deleteProject(id: string): Promise<void> {
     const db = await this.openDatabase();
-    const tx = db.transaction(PROJECTS_STORE, "readwrite");
-    const store = tx.objectStore(PROJECTS_STORE);
-    store.delete(id);
+    const tx = db.transaction([PROJECTS_STORE, GENERATIONS_STORE], "readwrite");
+    tx.objectStore(PROJECTS_STORE).delete(id);
+
+    const genStore = tx.objectStore(GENERATIONS_STORE);
+    const idx = genStore.index("projectId");
+    const keys = await requestToPromise(
+      idx.getAllKeys(IDBKeyRange.only(id)) as IDBRequest<IDBValidKey[]>
+    );
+    for (const key of keys) {
+      genStore.delete(key);
+    }
+
     await transactionComplete(tx);
   }
 
@@ -134,6 +152,48 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
     const tx = db.transaction(SETTINGS_STORE, "readwrite");
     const store = tx.objectStore(SETTINGS_STORE);
     store.put(structuredClone(settings), SETTINGS_KEY);
+    await transactionComplete(tx);
+  }
+
+  public async listGenerations(projectId: string): Promise<GenerationRecord[]> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(GENERATIONS_STORE, "readonly");
+    const idx = tx.objectStore(GENERATIONS_STORE).index("projectId");
+    const results = await requestToPromise(
+      idx.getAll(IDBKeyRange.only(projectId)) as IDBRequest<GenerationRecord[]>
+    );
+    return results.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async getGeneration(id: string): Promise<GenerationRecord | null> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(GENERATIONS_STORE, "readonly");
+    const result = await requestToPromise(
+      tx.objectStore(GENERATIONS_STORE).get(id) as IDBRequest<
+        GenerationRecord | undefined
+      >
+    );
+    return result ?? null;
+  }
+
+  public async saveGeneration(record: GenerationRecord): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(GENERATIONS_STORE, "readwrite");
+    tx.objectStore(GENERATIONS_STORE).put(structuredClone(record));
+    await transactionComplete(tx);
+  }
+
+  public async deleteGenerationsForProject(projectId: string): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(GENERATIONS_STORE, "readwrite");
+    const genStore = tx.objectStore(GENERATIONS_STORE);
+    const idx = genStore.index("projectId");
+    const keys = await requestToPromise(
+      idx.getAllKeys(IDBKeyRange.only(projectId)) as IDBRequest<IDBValidKey[]>
+    );
+    for (const key of keys) {
+      genStore.delete(key);
+    }
     await transactionComplete(tx);
   }
 

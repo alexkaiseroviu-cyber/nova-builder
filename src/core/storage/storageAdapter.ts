@@ -1,3 +1,4 @@
+import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
 
@@ -22,4 +23,14 @@ export interface SettingsStorageAdapter {
   saveSettings(settings: AppSettings): Promise<void>;
 }
 
-export type NovaStorageAdapter = ProjectStorageAdapter & SettingsStorageAdapter;
+export interface GenerationStorageAdapter {
+  readonly backendInfo: StorageBackendInfo;
+  listGenerations(projectId: string): Promise<GenerationRecord[]>;
+  getGeneration(id: string): Promise<GenerationRecord | null>;
+  saveGeneration(record: GenerationRecord): Promise<void>;
+  deleteGenerationsForProject(projectId: string): Promise<void>;
+}
+
+export type NovaStorageAdapter = ProjectStorageAdapter &
+  SettingsStorageAdapter &
+  GenerationStorageAdapter;

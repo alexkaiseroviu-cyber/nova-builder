@@ -1,9 +1,11 @@
+import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
 
 export class MemoryStorageAdapter implements NovaStorageAdapter {
   private readonly projects = new Map<string, Project>();
+  private readonly generations = new Map<string, GenerationRecord>();
   private settings: AppSettings | null = null;
 
   public readonly backendInfo: StorageBackendInfo = {
@@ -31,6 +33,7 @@ export class MemoryStorageAdapter implements NovaStorageAdapter {
 
   public async deleteProject(id: string): Promise<void> {
     this.projects.delete(id);
+    await this.deleteGenerationsForProject(id);
   }
 
   public async loadSettings(): Promise<AppSettings | null> {
@@ -39,5 +42,29 @@ export class MemoryStorageAdapter implements NovaStorageAdapter {
 
   public async saveSettings(settings: AppSettings): Promise<void> {
     this.settings = structuredClone(settings);
+  }
+
+  public async listGenerations(projectId: string): Promise<GenerationRecord[]> {
+    return Array.from(this.generations.values())
+      .filter((r) => r.projectId === projectId)
+      .map((r) => structuredClone(r))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public async getGeneration(id: string): Promise<GenerationRecord | null> {
+    const found = this.generations.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  public async saveGeneration(record: GenerationRecord): Promise<void> {
+    this.generations.set(record.id, structuredClone(record));
+  }
+
+  public async deleteGenerationsForProject(projectId: string): Promise<void> {
+    for (const [key, value] of this.generations.entries()) {
+      if (value.projectId === projectId) {
+        this.generations.delete(key);
+      }
+    }
   }
 }

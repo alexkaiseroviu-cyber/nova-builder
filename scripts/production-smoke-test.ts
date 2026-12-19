@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import http from "node:http";
 import {
   copyFileSync,
   existsSync,
@@ -13,6 +14,19 @@ import { exportProjectToZip } from "../gateway/export/projectExporter.js";
 import { extractZipSafely } from "../gateway/export/zipArchive.js";
 import { ProjectService } from "../src/core/projects/projectService.js";
 import { MemoryStorageAdapter } from "../src/core/storage/memoryAdapter.js";
+
+
+// Raw HTTP GET that preserves "../" segments (fetch normalizes them away).
+function rawGetStatus(port: number, rawPath: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path: rawPath, method: "GET" }, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode ?? 0));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
 
 async function waitForHealth(url: string, timeoutMs = 15_000): Promise<Record<string, unknown>> {
   const deadline = Date.now() + timeoutMs;
@@ -162,6 +176,53 @@ async function main(): Promise<void> {
     if (!listJson.tasks?.some((t) => t.title === "Verified from extracted ZIP!")) {
       throw new Error("Created task did not persist in exported SQLite DB!");
     }
+    // Verify the exported full-stack app serves the built frontend UI (not just /api/*)
+    if (!exported.report.includedFiles.includes("dist/frontend/index.html")) {
+      throw new Error("Portable export is missing built dist/frontend/index.html!");
+    }
+    const rootRes = await fetch(baseUrl + "/");
+    const rootHtml = await rootRes.text();
+    if (rootRes.status !== 200) {
+      throw new Error("Exported GET / returned HTTP " + rootRes.status + " (expected 200).");
+    }
+    if (!(rootRes.headers.get("content-type") ?? "").includes("text/html")) {
+      throw new Error("Exported GET / did not return text/html.");
+    }
+    if (!/<div id="root">/.test(rootHtml) || !rootHtml.includes("./assets/app.js")) {
+      throw new Error("Exported GET / did not return the built frontend index.html.");
+    }
+    if (rootHtml.includes("/src/main.tsx")) {
+      throw new Error("Exported GET / served raw source index.html instead of the built bundle.");
+    }
+    const jsRes = await fetch(baseUrl + "/assets/app.js");
+    const jsBody = await jsRes.text();
+    if (jsRes.status !== 200 || jsBody.length < 1000) {
+      throw new Error("Exported GET /assets/app.js failed: HTTP " + jsRes.status + ", " + jsBody.length + " bytes.");
+    }
+    if (!(jsRes.headers.get("content-type") ?? "").includes("javascript")) {
+      throw new Error("Exported /assets/app.js has wrong Content-Type.");
+    }
+    const cssRes = await fetch(baseUrl + "/assets/app.css");
+    if (cssRes.status !== 200 || !(cssRes.headers.get("content-type") ?? "").includes("text/css")) {
+      throw new Error("Exported GET /assets/app.css failed: HTTP " + cssRes.status);
+    }
+    const spaRes = await fetch(baseUrl + "/tasks/some-client-route");
+    if (spaRes.status !== 200 || !(await spaRes.text()).includes("./assets/app.js")) {
+      throw new Error("Exported SPA fallback for client route failed.");
+    }
+    const traversal = await rawGetStatus(port, "/../package.json");
+    const traversal2 = await rawGetStatus(port, "/dist/frontend/../../../package.json");
+    if (traversal === 200 || traversal2 === 200) {
+      throw new Error("SECURITY FAILURE: exported static server allowed path traversal.");
+    }
+    console.log(
+      "   Verified exported UI: GET / -> 200 built HTML, GET /assets/app.js -> 200 bundled JS, /assets/app.css -> 200, SPA fallback OK, traversal blocked (" +
+        traversal +
+        "/" +
+        traversal2 +
+        ")."
+    );
+
     console.log("   Verified independent auth + SQLite persistence on extracted project!");
     console.log("PHASE 7 PRODUCTION BUILD & PORTABLE EXPORT SMOKE TEST: PASSED");
   } finally {

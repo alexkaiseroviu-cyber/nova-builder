@@ -7,9 +7,12 @@ import type {
   ExecuteDeploymentRequest,
   GeneratedDeployArtifact,
 } from "../../../src/core/deployment/contracts.js";
+import { createHash } from "node:crypto";
+import { classifyExcludedExportPath } from "../../../src/core/export/contracts.js";
 import { readConfiguredCredential, redactSecrets } from "../../env.js";
 import { assertSafeExternalUrl } from "../../ssrfGuard.js";
 import type {
+  PreparedDeploymentArtifacts,
   ServerDeploymentContext,
   ServerDeploymentProvider,
 } from "../types.js";
@@ -36,7 +39,7 @@ export class CloudflareDeploymentProvider implements ServerDeploymentProvider {
     supportsRollback: false,
     supportsConfigGeneration: true,
     notes:
-      "Generates wrangler.toml now; verifies/queries Cloudflare Pages project via API when server-side credentials are set.",
+      "Generates wrangler.toml now; live deploys use Cloudflare Pages Direct Upload (multipart manifest + file assets) when server-side credentials are set.",
   };
 
   public getSummary(
@@ -127,7 +130,8 @@ NODE_ENV = "production"
   public async executeRemoteDeploy(
     request: ExecuteDeploymentRequest,
     ctx: ServerDeploymentContext,
-    appendLog: (level: DeploymentLogEntry["level"], message: string) => void
+    appendLog: (level: DeploymentLogEntry["level"], message: string) => void,
+    prepared?: PreparedDeploymentArtifacts
   ): Promise<{
     state: DeploymentRecord["state"];
     deploymentUrl: string | null;
@@ -151,16 +155,78 @@ NODE_ENV = "production"
     const endpoint = `${CLOUDFLARE_API_BASE}/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments`;
     await assertSafeExternalUrl(endpoint, this.id);
 
-    appendLog("info", `Submitting Cloudflare Pages deployment for "${projectName}"...`);
+    // Collect uploadable files: project files (minus secrets/build output) + generated artifacts.
+    const collected = new Map<string, string>();
+    let excludedCount = 0;
+    for (const f of request.files) {
+      const p = f.path.replace(/\\/g, "/").replace(/^\.\//, "");
+      if (classifyExcludedExportPath(p)) {
+        excludedCount += 1;
+        continue;
+      }
+      if (!collected.has(p)) collected.set(p, f.content);
+    }
+    for (const artifact of prepared?.artifacts ?? []) {
+      const p = artifact.path.replace(/\\/g, "/").replace(/^\.\//, "");
+      if (!collected.has(p) && !classifyExcludedExportPath(p)) {
+        collected.set(p, artifact.content);
+      }
+    }
+    if (collected.size === 0) {
+      appendLog("error", "No uploadable project files were provided for Cloudflare Pages Direct Upload.");
+      return {
+        state: "failed",
+        deploymentUrl: null,
+        providerDeploymentId: null,
+        summary: "Cloudflare deployment failed: no uploadable project files.",
+        errorMessage: "No uploadable project files.",
+      };
+    }
+
+    // Cloudflare Pages Direct Upload: multipart/form-data with a JSON manifest
+    // mapping "/path" -> SHA-256 content hash, plus one file part per asset keyed by its hash.
+    const manifest: Record<string, string> = {};
+    const form = new FormData();
+    const partsByHash = new Map<string, { path: string; content: string }>();
+    for (const [p, content] of collected) {
+      const hash = createHash("sha256").update(content, "utf8").digest("hex");
+      manifest["/" + p] = hash;
+      if (!partsByHash.has(hash)) partsByHash.set(hash, { path: p, content });
+    }
+    form.append("manifest", JSON.stringify(manifest));
+    for (const [hash, part] of partsByHash) {
+      form.append(
+        hash,
+        new Blob([part.content], { type: "application/octet-stream" }),
+        part.path
+      );
+    }
+    const branch = request.config.environment === "production" ? "main" : "preview";
+    form.append("branch", branch);
+
+    if (excludedCount > 0) {
+      appendLog(
+        "info",
+        "Excluded " + excludedCount + " secret/build/dependency file(s) from the Cloudflare upload."
+      );
+    }
+    appendLog(
+      "info",
+      'Submitting Cloudflare Pages Direct Upload for "' +
+        projectName +
+        '" with ' +
+        collected.size +
+        " file(s) (branch " +
+        branch +
+        ")..."
+    );
+    // Do not set Content-Type manually: fetch adds the multipart boundary.
     const res = await ctx.fetchImpl(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        branch: request.config.environment === "production" ? "main" : "preview",
-      }),
+      body: form,
     });
 
     const rawText = await res.text();

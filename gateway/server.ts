@@ -312,6 +312,19 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
   postgresAdapter: PostgresDatabaseAdapter;
 } {
   const env = options.env ?? process.env;
+
+  // PostgreSQL connection string: prefer one entered in the DB panel for this
+  // request (browser memory only), else the gateway server-side DATABASE_URL.
+  const resolvePostgresConnectionString = (
+    body: Record<string, unknown>
+  ): string => {
+    const entered =
+      typeof body.connectionString === "string"
+        ? body.connectionString.trim()
+        : "";
+    if (entered) return entered;
+    return readConfiguredCredential("DATABASE_URL", env) ?? "";
+  };
   const host = options.host ?? env.NOVA_GATEWAY_HOST ?? "127.0.0.1";
   const port = options.port ?? Number(env.NOVA_GATEWAY_PORT ?? 8787);
   const registry = options.registry ?? createDefaultServerProviderRegistry();
@@ -898,7 +911,8 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
       }
 
       if (req.method === "POST" && pathname === "/api/database/postgres/health") {
-        const connStr = readConfiguredCredential("DATABASE_URL", env) ?? "";
+        const healthBody = await readJsonBody(req, maxBodyBytes);
+        const connStr = resolvePostgresConnectionString(healthBody);
         const health = await postgresAdapter.checkHealth(connStr);
         sendJson(res, 200, health);
         return;
@@ -910,7 +924,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
           Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
         );
         const files = parseRuntimeFiles(body.files ?? []);
-        const connStr = readConfiguredCredential("DATABASE_URL", env) ?? "";
+        const connStr = resolvePostgresConnectionString(body);
         try {
           const payload = await postgresAdapter.inspectSchema(connStr, files);
           sendJson(res, 200, payload);
@@ -934,7 +948,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
           Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
         );
         const files = parseRuntimeFiles(body.files ?? []);
-        const connStr = readConfiguredCredential("DATABASE_URL", env) ?? "";
+        const connStr = resolvePostgresConnectionString(body);
         try {
           const preview = await postgresAdapter.previewMigrations(connStr, files);
           sendJson(res, 200, preview);
@@ -959,7 +973,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         );
         const files = parseRuntimeFiles(body.files ?? []);
         const confirmDestructive = body.confirmDestructive === true;
-        const connStr = readConfiguredCredential("DATABASE_URL", env) ?? "";
+        const connStr = resolvePostgresConnectionString(body);
         try {
           const result = await postgresAdapter.applyMigrations(connStr, files, {
             confirmDestructive,
@@ -981,7 +995,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         const tableName =
           typeof body.tableName === "string" ? body.tableName.trim() : "";
         const limit = typeof body.limit === "number" ? body.limit : 20;
-        const connStr = readConfiguredCredential("DATABASE_URL", env) ?? "";
+        const connStr = resolvePostgresConnectionString(body);
         try {
           const sample = await postgresAdapter.getTableSample(
             connStr,

@@ -44,6 +44,8 @@ export function DatabaseSchemaPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dbEngine, setDbEngine] = useState<"sqlite" | "postgresql">("sqlite");
+  const [pgConnectionString, setPgConnectionString] = useState("");
+  const [pgPrompt, setPgPrompt] = useState<string | null>(null);
   const [pgHealth, setPgHealth] = useState<{
     ok: boolean;
     maskedTarget: string;
@@ -52,15 +54,37 @@ export function DatabaseSchemaPanel({
     error: string | null;
   } | null>(null);
 
+  const isPostgres = dbEngine === "postgresql";
+
+  const postPostgres = useCallback(
+    async <T,>(route: string, extra: Record<string, unknown> = {}): Promise<T> => {
+      const connectionString = pgConnectionString.trim();
+      const res = await fetch(route, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          files,
+          ...(connectionString ? { connectionString } : {}),
+          ...extra,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error ?? ("PostgreSQL request failed (HTTP " + res.status + ")."));
+      }
+      return data;
+    },
+    [files, pgConnectionString]
+  );
+
   const checkPostgresHealth = useCallback(async () => {
-    if (!gatewayReachable) return;
-    setIsLoading(true);
-    setError(null);
+    if (!gatewayReachable) return null;
+    const connectionString = pgConnectionString.trim();
     try {
       const res = await fetch("/api/database/postgres/health", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(connectionString ? { connectionString } : {}),
       });
       const data = (await res.json()) as {
         ok: boolean;
@@ -70,16 +94,16 @@ export function DatabaseSchemaPanel({
         error: string | null;
       };
       setPgHealth(data);
+      return data;
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to check PostgreSQL status."
       );
-    } finally {
-      setIsLoading(false);
+      return null;
     }
-  }, [gatewayReachable]);
+  }, [gatewayReachable, pgConnectionString]);
 
-  const loadDatabase = useCallback(async () => {
+  const loadSqlite = useCallback(async () => {
     if (!gatewayReachable) return;
     setIsLoading(true);
     setError(null);
@@ -97,13 +121,58 @@ export function DatabaseSchemaPanel({
     }
   }, [files, gatewayReachable, projectId, runtimeClient]);
 
+  const loadPostgres = useCallback(async () => {
+    if (!gatewayReachable) return;
+    setIsLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const health = await checkPostgresHealth();
+      // No entered connection string and no server-side DATABASE_URL configured.
+      if (!pgConnectionString.trim() && health && !health.ok && health.maskedTarget === "not configured") {
+        setPgPrompt(
+          "Enter a PostgreSQL connection string above (or set DATABASE_URL in the gateway .env), then click Inspect."
+        );
+        setInspection(null);
+        setPreview(null);
+        return;
+      }
+      setPgPrompt(null);
+      const [insp, prev] = await Promise.all([
+        postPostgres<DatabaseInspectionPayload>("/api/database/postgres/inspect"),
+        postPostgres<MigrationPreview>("/api/database/postgres/migrations/preview"),
+      ]);
+      setInspection(insp);
+      setPreview(prev);
+    } catch (err) {
+      setInspection(null);
+      setPreview(null);
+      setError(
+        err instanceof Error ? err.message : "Failed to inspect PostgreSQL database."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [checkPostgresHealth, gatewayReachable, pgConnectionString, postPostgres]);
+
+  const loadDatabase = isPostgres ? loadPostgres : loadSqlite;
+
   useEffect(() => {
+    setInspection(null);
+    setPreview(null);
+    setSample(null);
+    setConfirmDestructive(false);
+    setError(null);
+    setNotice(null);
+    setPgPrompt(null);
     if (dbEngine === "sqlite") {
-      void loadDatabase();
+      void loadSqlite();
     } else {
       void checkPostgresHealth();
     }
-  }, [dbEngine, loadDatabase, checkPostgresHealth]);
+    // Only re-run when the selected engine changes; explicit Refresh reloads otherwise.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dbEngine]);
 
   const handleApplyMigrations = async () => {
     if (!gatewayReachable || isApplying) return;
@@ -115,6 +184,26 @@ export function DatabaseSchemaPanel({
     setError(null);
     setNotice(null);
     try {
+      if (isPostgres) {
+        const result = await postPostgres<{
+          applied: unknown[];
+          inspection: DatabaseInspectionPayload;
+        }>("/api/database/postgres/migrations/apply", {
+          confirmDestructive,
+        });
+        setInspection(result.inspection);
+        setConfirmDestructive(false);
+        const nextPrev = await postPostgres<MigrationPreview>(
+          "/api/database/postgres/migrations/preview"
+        );
+        setPreview(nextPrev);
+        setNotice(
+          result.applied.length > 0
+            ? "Applied " + result.applied.length + " PostgreSQL migration(s) cleanly."
+            : "All PostgreSQL migrations are already applied."
+        );
+        return;
+      }
       const result = await runtimeClient.applyMigrations(
         projectId,
         files,
@@ -126,7 +215,7 @@ export function DatabaseSchemaPanel({
       setPreview(nextPrev);
       setNotice(
         result.applied.length > 0
-          ? `Applied ${result.applied.length} migration(s) cleanly.`
+          ? "Applied " + result.applied.length + " migration(s) cleanly."
           : "All migrations are already applied."
       );
     } catch (err) {
@@ -140,6 +229,14 @@ export function DatabaseSchemaPanel({
     if (!gatewayReachable) return;
     setError(null);
     try {
+      if (isPostgres) {
+        const data = await postPostgres<DatabaseSamplePayload>(
+          "/api/database/postgres/sample",
+          { tableName, limit: 15 }
+        );
+        setSample(data);
+        return;
+      }
       const data = await runtimeClient.getTableSample(projectId, files, tableName, 15);
       setSample(data);
     } catch (err) {
@@ -161,7 +258,9 @@ export function DatabaseSchemaPanel({
             <option value="sqlite">SQLite (Local)</option>
             <option value="postgresql">PostgreSQL</option>
           </select>
-          <span className="text-xs font-semibold text-white">SQLite Database</span>
+          <span className="text-xs font-semibold text-white">
+            {isPostgres ? "PostgreSQL Database" : "SQLite Database"}
+          </span>
           {inspection && (
             <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
               {inspection.tables.length} table{inspection.tables.length === 1 ? "" : "s"}
@@ -174,7 +273,8 @@ export function DatabaseSchemaPanel({
             disabled={!gatewayReachable || isLoading}
             onClick={() => void loadDatabase()}
             className="rounded border border-slate-700 bg-slate-900 p-1 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-            title="Refresh schema"
+            title={isPostgres ? "Refresh PostgreSQL schema" : "Refresh schema"}
+            aria-label={isPostgres ? "Refresh PostgreSQL schema" : "Refresh schema"}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
           </button>
@@ -196,7 +296,7 @@ export function DatabaseSchemaPanel({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {!gatewayReachable && (
           <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2.5 text-xs text-amber-200">
-            Start the local gateway (<code className="font-mono">npm run dev:all</code>) to inspect and migrate SQLite databases.
+            Start the local gateway (<code className="font-mono">npm run dev:all</code>) to inspect and migrate {isPostgres ? "PostgreSQL" : "SQLite"} databases.
           </div>
         )}
 
@@ -215,6 +315,27 @@ export function DatabaseSchemaPanel({
               {pgHealth?.ok ? "Connected" : "Not Connected"}
             </span>
           </div>
+          <div className="mt-2 flex items-center gap-1.5">
+            <input
+              type="password"
+              aria-label="PostgreSQL connection string"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="postgresql://user:password@host:5432/database (optional if gateway DATABASE_URL is set)"
+              value={pgConnectionString}
+              onChange={(e) => setPgConnectionString(e.target.value)}
+              className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-200"
+            />
+            <button
+              type="button"
+              disabled={!gatewayReachable || isLoading}
+              onClick={() => void loadPostgres()}
+              className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              Inspect
+            </button>
+          </div>
+          {pgPrompt && <div className="mt-1 text-amber-300">{pgPrompt}</div>}
           <div className="mt-1 text-slate-300">
             Target: <code>{pgHealth?.maskedTarget ?? "Configure DATABASE_URL in gateway .env"}</code>
           </div>
@@ -227,7 +348,7 @@ export function DatabaseSchemaPanel({
             <div className="mt-1 text-amber-300">{pgHealth.error}</div>
           )}
           <p className="mt-1.5 text-[10px] text-slate-400">
-            Set <code>DATABASE_URL=postgresql://user:pass@host:5432/db</code> in your local gateway <code>.env</code>. Credentials are never stored in browser storage or exported.
+            Enter a connection string for this session, or set <code>DATABASE_URL=postgresql://user:pass@host:5432/db</code> in your local gateway <code>.env</code>. Entered credentials stay in memory only and are never stored in browser storage or exported.
           </p>
         </div>
       )}
@@ -335,7 +456,9 @@ export function DatabaseSchemaPanel({
           </div>
           {!inspection || inspection.tables.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-800 p-3 text-xs text-slate-400">
-              No SQLite tables created yet. Apply migrations or start the Full-Stack runtime.
+              {isPostgres
+                ? "No PostgreSQL tables loaded yet. Click Inspect after entering a connection string."
+                : "No SQLite tables created yet. Apply migrations or start the Full-Stack runtime."}
             </p>
           ) : (
             <div className="space-y-2">

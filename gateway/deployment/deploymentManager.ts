@@ -204,7 +204,7 @@ export class DeploymentManager {
     }
 
     try {
-      const result = await provider.executeRemoteDeploy(request, ctx, appendLog);
+      const result = await provider.executeRemoteDeploy(request, ctx, appendLog, prepared);
       const record: DeploymentRecord = {
         deploymentId,
         providerId: provider.id,

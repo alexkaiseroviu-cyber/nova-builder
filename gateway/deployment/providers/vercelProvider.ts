@@ -7,9 +7,11 @@ import type {
   ExecuteDeploymentRequest,
   GeneratedDeployArtifact,
 } from "../../../src/core/deployment/contracts.js";
+import { classifyExcludedExportPath } from "../../../src/core/export/contracts.js";
 import { readConfiguredCredential, redactSecrets } from "../../env.js";
 import { assertSafeExternalUrl } from "../../ssrfGuard.js";
 import type {
+  PreparedDeploymentArtifacts,
   ServerDeploymentContext,
   ServerDeploymentProvider,
 } from "../types.js";
@@ -115,7 +117,8 @@ export class VercelDeploymentProvider implements ServerDeploymentProvider {
   public async executeRemoteDeploy(
     request: ExecuteDeploymentRequest,
     ctx: ServerDeploymentContext,
-    appendLog: (level: DeploymentLogEntry["level"], message: string) => void
+    appendLog: (level: DeploymentLogEntry["level"], message: string) => void,
+    prepared?: PreparedDeploymentArtifacts
   ): Promise<{
     state: DeploymentRecord["state"];
     deploymentUrl: string | null;
@@ -137,9 +140,38 @@ export class VercelDeploymentProvider implements ServerDeploymentProvider {
     const endpoint = `${VERCEL_API_BASE}/v13/deployments`;
     await assertSafeExternalUrl(endpoint, this.id);
 
-    const safeFiles = request.files
-      .filter((f) => !/(^|\/)\.env($|\.(?!example$))/i.test(f.path))
-      .map((f) => ({ file: f.path, data: f.content }));
+    const uploadFiles: { file: string; data: string }[] = [];
+    const seen = new Set<string>();
+    let excludedCount = 0;
+    for (const f of request.files) {
+      const p = f.path.replace(/\\/g, "/").replace(/^\.\//, "");
+      if (classifyExcludedExportPath(p)) {
+        excludedCount += 1;
+        continue;
+      }
+      if (seen.has(p)) continue;
+      seen.add(p);
+      uploadFiles.push({ file: p, data: f.content });
+    }
+    // Include generated deployment config (e.g. vercel.json) unless the project already ships one
+    let generatedAdded = 0;
+    for (const artifact of prepared?.artifacts ?? []) {
+      const p = artifact.path.replace(/\\/g, "/").replace(/^\.\//, "");
+      if (seen.has(p) || classifyExcludedExportPath(p)) continue;
+      seen.add(p);
+      uploadFiles.push({ file: p, data: artifact.content });
+      generatedAdded += 1;
+    }
+    const safeFiles = uploadFiles;
+    if (excludedCount > 0) {
+      appendLog(
+        "info",
+        "Excluded " + excludedCount + " secret/build/dependency file(s) from the Vercel upload."
+      );
+    }
+    if (generatedAdded > 0) {
+      appendLog("info", "Added " + generatedAdded + " generated deployment config file(s) to the upload.");
+    }
 
     appendLog("info", `Submitting ${safeFiles.length} files to Vercel API v13...`);
 

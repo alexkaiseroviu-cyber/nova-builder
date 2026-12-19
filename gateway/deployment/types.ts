@@ -22,6 +22,13 @@ export interface ServerDeploymentContext {
   extraSecrets: string[];
 }
 
+/** Artifacts produced by prepareArtifacts(), forwarded to live remote deploys. */
+export interface PreparedDeploymentArtifacts {
+  artifacts: GeneratedDeployArtifact[];
+  instructions: string[];
+  summary: string;
+}
+
 export interface ServerDeploymentProvider {
   readonly id: string;
   readonly name: string;
@@ -37,15 +44,12 @@ export interface ServerDeploymentProvider {
   prepareArtifacts(
     request: ExecuteDeploymentRequest,
     ctx: ServerDeploymentContext
-  ): {
-    artifacts: GeneratedDeployArtifact[];
-    instructions: string[];
-    summary: string;
-  };
+  ): PreparedDeploymentArtifacts;
   executeRemoteDeploy?(
     request: ExecuteDeploymentRequest,
     ctx: ServerDeploymentContext,
-    appendLog: (level: DeploymentLogEntry["level"], message: string) => void
+    appendLog: (level: DeploymentLogEntry["level"], message: string) => void,
+    prepared?: PreparedDeploymentArtifacts
   ): Promise<{
     state: DeploymentRecord["state"];
     deploymentUrl: string | null;

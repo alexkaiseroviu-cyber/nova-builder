@@ -6,7 +6,7 @@ loadDotEnvFile();
 const host = process.env.NOVA_GATEWAY_HOST || "127.0.0.1";
 const port = Number(process.env.NOVA_GATEWAY_PORT || 8787);
 
-const { server, registry } = createGatewayServer({ host, port });
+const { server, registry, runtimeManager } = createGatewayServer({ host, port });
 
 server.listen(port, host, () => {
   const providerIds = registry
@@ -14,13 +14,19 @@ server.listen(port, host, () => {
     .map((p) => p.id)
     .join(", ");
   console.log(
-    `[NOVA AI Gateway] Listening on http://${host}:${port} (providers: ${providerIds})`
+    `[NOVA Gateway] Listening on http://${host}:${port} (AI providers: ${providerIds} | Local Runtime Engine enabled)`
   );
 });
 
+let shuttingDown = false;
 function shutdown() {
-  server.close(() => {
-    process.exit(0);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  void runtimeManager.shutdownAll().finally(() => {
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
   });
 }
 

@@ -11,6 +11,8 @@ import {
   GenerationOrchestrator,
 } from "../core/generation/orchestrator";
 import type { CreateProjectInput, Project } from "../core/projects/models";
+import type { ProjectRuntimePreferences } from "../core/runtime/contracts";
+import { RuntimeClient } from "../core/runtime/runtimeClient";
 import { ProjectService } from "../core/projects/projectService";
 import type { AppSettings } from "../core/settings/models";
 import { SettingsService } from "../core/settings/settingsService";
@@ -26,6 +28,7 @@ export interface AppServices {
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
   gatewayClient: GatewayAIClient;
+  runtimeClient: RuntimeClient;
   generationOrchestrator: GenerationOrchestrator;
 }
 
@@ -39,6 +42,7 @@ export interface AppContextValue {
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
   gatewayClient: GatewayAIClient;
+  runtimeClient: RuntimeClient;
   gatewayHealth: GatewayHealth;
   providerReports: AIProviderCapabilityReport[];
   refreshGatewayStatus: () => Promise<void>;
@@ -63,6 +67,10 @@ export interface AppContextValue {
     projectId: string,
     folderPath: string
   ) => Promise<{ project: Project; deletedPaths: string[] }>;
+  updateRuntimePreferences: (
+    projectId: string,
+    partial: Partial<ProjectRuntimePreferences>
+  ) => Promise<Project>;
   exportProjectJSON: (projectId: string) => Promise<string>;
   saveSettings: (partial: Partial<Omit<AppSettings, "updatedAt">>) => Promise<AppSettings>;
   resetSettings: () => Promise<AppSettings>;
@@ -80,10 +88,12 @@ export const AppContext = createContext<AppContextValue | null>(null);
 
 export function createAppServices(
   storage?: NovaStorageAdapter,
-  gatewayClient?: GatewayAIClient
+  gatewayClient?: GatewayAIClient,
+  runtimeClient?: RuntimeClient
 ): AppServices {
   const resolvedStorage = storage ?? createDefaultStorage();
   const resolvedGateway = gatewayClient ?? new GatewayAIClient();
+  const resolvedRuntime = runtimeClient ?? new RuntimeClient();
   return {
     storage: resolvedStorage,
     projectService: new ProjectService(resolvedStorage),
@@ -91,6 +101,7 @@ export function createAppServices(
     aiRegistry: createDefaultAIProviderRegistry(),
     deploymentRegistry: createDefaultDeploymentConnectorRegistry(),
     gatewayClient: resolvedGateway,
+    runtimeClient: resolvedRuntime,
     generationOrchestrator: new GenerationOrchestrator(
       resolvedStorage,
       resolvedGateway

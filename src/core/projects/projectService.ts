@@ -1,3 +1,4 @@
+import type { ProjectRuntimePreferences } from "../runtime/contracts";
 import {
   PathValidationError,
   buildDuplicatePath,
@@ -314,6 +315,26 @@ export class ProjectService {
     };
     await this.storage.saveProject(updated);
     return { project: updated, deletedPaths };
+  }
+
+  public async updateRuntimePreferences(
+    projectId: string,
+    partial: Partial<ProjectRuntimePreferences>
+  ): Promise<Project> {
+    const existing = await this.requireProject(projectId);
+    const updated: Project = {
+      ...existing,
+      updatedAt: new Date().toISOString(),
+      metadata: {
+        ...existing.metadata,
+        runtimePreferences: {
+          ...(existing.metadata.runtimePreferences ?? {}),
+          ...partial,
+        },
+      },
+    };
+    await this.storage.saveProject(updated);
+    return updated;
   }
 
   public async exportProjectJSON(projectId: string): Promise<string> {

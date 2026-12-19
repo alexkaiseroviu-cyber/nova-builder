@@ -12,9 +12,16 @@ import {
   NovaProviderError,
   type NovaStreamEvent,
 } from "../src/core/ai/contracts.js";
+import type {
+  RuntimeBrowserDiagnosticInput,
+  RuntimeFileInput,
+  RuntimeStreamEvent,
+} from "../src/core/runtime/contracts.js";
 import { createDefaultServerProviderRegistry } from "./adapters/createDefaultAdapters.js";
 import { normalizeThrownError } from "./errors.js";
 import type { GatewayRuntimeContext, ServerProviderRegistry } from "./registry.js";
+import { RuntimeManager } from "./runtime/runtimeManager.js";
+import { WorkspaceSecurityError } from "./runtime/workspaceMaterializer.js";
 import type { DnsLookupFn } from "./ssrfGuard.js";
 
 export interface GatewayServerOptions {
@@ -24,6 +31,7 @@ export interface GatewayServerOptions {
   fetchImpl?: typeof fetch;
   dnsLookup?: DnsLookupFn;
   registry?: ServerProviderRegistry;
+  runtimeManager?: RuntimeManager;
   allowedOrigins?: string[];
   maxBodyBytes?: number;
 }
@@ -36,6 +44,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
 ];
 
 const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
+const RUNTIME_MAX_BODY_BYTES = 4 * 1024 * 1024;
 const FORBIDDEN_SECRET_KEYS = new Set(["apikey", "api_key", "secret", "token"]);
 
 function parseAllowedOrigins(
@@ -67,7 +76,8 @@ function sendJson(res: ServerResponse, status: number, payload: unknown): void {
 
 async function readJsonBody(
   req: IncomingMessage,
-  maxBytes: number
+  maxBytes: number,
+  options: { allowPreviewTokenField?: boolean } = {}
 ): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let total = 0;
@@ -115,7 +125,9 @@ async function readJsonBody(
 
   const record = parsed as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (FORBIDDEN_SECRET_KEYS.has(key.toLowerCase())) {
+    const lower = key.toLowerCase();
+    if (lower === "token" && options.allowPreviewTokenField) continue;
+    if (FORBIDDEN_SECRET_KEYS.has(lower)) {
       throw new NovaProviderError({
         category: "invalid_request",
         providerId: "gateway",
@@ -188,7 +200,7 @@ function parseCompletionRequest(
   if (!model) {
     throw new NovaProviderError({
       category: "invalid_request",
-      providerId,
+      providerId: "gateway",
       statusCode: 400,
       retryable: false,
       message: "model is required.",
@@ -215,14 +227,79 @@ function parseCompletionRequest(
   };
 }
 
+function parseRuntimeFiles(raw: unknown): RuntimeFileInput[] {
+  if (!Array.isArray(raw)) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId: "runtime",
+      statusCode: 400,
+      retryable: false,
+      message: "files must be an array of { path, content } objects.",
+    });
+  }
+  const files: RuntimeFileInput[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") {
+      throw new NovaProviderError({
+        category: "invalid_request",
+        providerId: "runtime",
+        statusCode: 400,
+        retryable: false,
+        message: "Each file must be an object with string path and content.",
+      });
+    }
+    const { path: filePath, content } = item as {
+      path?: unknown;
+      content?: unknown;
+    };
+    if (typeof filePath !== "string" || typeof content !== "string") {
+      throw new NovaProviderError({
+        category: "invalid_request",
+        providerId: "runtime",
+        statusCode: 400,
+        retryable: false,
+        message: "Each file must have string path and content.",
+      });
+    }
+    files.push({ path: filePath, content });
+  }
+  return files;
+}
+
+function requireProjectId(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.trim()) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId: "runtime",
+      statusCode: 400,
+      retryable: false,
+      message: "projectId is required.",
+    });
+  }
+  const trimmed = raw.trim();
+  if (trimmed.includes("..") || trimmed.includes("/") || trimmed.includes("\\")) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId: "runtime",
+      statusCode: 400,
+      retryable: false,
+      message: "projectId contains invalid path characters.",
+    });
+  }
+  return trimmed;
+}
+
 export function createGatewayServer(options: GatewayServerOptions = {}): {
   server: Server;
   registry: ServerProviderRegistry;
+  runtimeManager: RuntimeManager;
 } {
   const env = options.env ?? process.env;
   const host = options.host ?? env.NOVA_GATEWAY_HOST ?? "127.0.0.1";
   const port = options.port ?? Number(env.NOVA_GATEWAY_PORT ?? 8787);
   const registry = options.registry ?? createDefaultServerProviderRegistry();
+  const runtimeManager =
+    options.runtimeManager ?? new RuntimeManager({ hostEnv: env });
   const allowedOrigins = parseAllowedOrigins(options.allowedOrigins, env);
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
@@ -258,7 +335,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
       }
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     }
 
@@ -276,11 +353,164 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         sendJson(res, 200, {
           status: "ok",
           service: "nova-builder-ai-gateway",
-          version: "0.2.0",
+          version: "0.5.0",
+          runtimeEnabled: true,
           timestamp: new Date().toISOString(),
         });
         return;
       }
+
+      // ---- Phase 5 Local Runtime Engine Endpoints ----
+
+      if (req.method === "GET" && pathname === "/api/runtime/status") {
+        const projectId = requireProjectId(url.searchParams.get("projectId"));
+        sendJson(res, 200, runtimeManager.getStatus(projectId));
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/start") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files);
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        const payload = await runtimeManager.start(
+          projectId,
+          files,
+          body.config,
+          controller.signal
+        );
+        sendJson(res, 200, payload);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/stop") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const projectId = requireProjectId(body.projectId);
+        const payload = await runtimeManager.stop(projectId);
+        sendJson(res, 200, payload);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/restart") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files);
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        const payload = await runtimeManager.restart(
+          projectId,
+          files,
+          body.config,
+          controller.signal
+        );
+        sendJson(res, 200, payload);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/sync") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        const deletedPaths = Array.isArray(body.deletedPaths)
+          ? body.deletedPaths.filter((p): p is string => typeof p === "string")
+          : [];
+        const result = await runtimeManager.syncFiles(
+          projectId,
+          files,
+          deletedPaths
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/diagnostics/clear") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const projectId = requireProjectId(body.projectId);
+        sendJson(res, 200, runtimeManager.clearDiagnostics(projectId));
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/diagnostics/report") {
+        const body = await readJsonBody(req, maxBodyBytes, {
+          allowPreviewTokenField: true,
+        });
+        const projectId = requireProjectId(body.projectId);
+        const input: RuntimeBrowserDiagnosticInput = {
+          projectId,
+          token: typeof body.token === "string" ? body.token : "",
+          severity:
+            body.severity === "warning" || body.severity === "info"
+              ? body.severity
+              : "error",
+          category:
+            typeof body.category === "string"
+              ? (body.category as RuntimeBrowserDiagnosticInput["category"])
+              : "runtime",
+          message:
+            typeof body.message === "string" && body.message.trim()
+              ? body.message
+              : "Runtime error reported by preview.",
+          filePath: typeof body.filePath === "string" ? body.filePath : undefined,
+          line: typeof body.line === "number" ? body.line : undefined,
+          column: typeof body.column === "number" ? body.column : undefined,
+          stack: typeof body.stack === "string" ? body.stack : undefined,
+        };
+        const diagnostic = runtimeManager.reportBrowserDiagnostic(input);
+        sendJson(res, 200, { diagnostic });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/runtime/events") {
+        const projectId = requireProjectId(url.searchParams.get("projectId"));
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+        res.flushHeaders?.();
+
+        const sendEvent = (event: RuntimeStreamEvent) => {
+          if (res.writableEnded) return;
+          res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        };
+
+        const current = runtimeManager.getStatus(projectId);
+        sendEvent({ type: "status", status: current.status });
+
+        const unsubscribe = runtimeManager.subscribe(projectId, sendEvent);
+        const heartbeat = setInterval(() => {
+          sendEvent({ type: "heartbeat", timestamp: new Date().toISOString() });
+        }, 25_000);
+        heartbeat.unref?.();
+
+        req.on("close", () => {
+          clearInterval(heartbeat);
+          unsubscribe();
+        });
+        return;
+      }
+
+      if (req.method === "DELETE" && pathname === "/api/runtime/project") {
+        const projectId = requireProjectId(url.searchParams.get("projectId"));
+        await runtimeManager.cleanupProject(projectId);
+        sendJson(res, 200, { cleaned: true });
+        return;
+      }
+
+      // ---- Phase 2 AI Provider Gateway Endpoints ----
 
       if (req.method === "GET" && pathname === "/api/ai/providers") {
         sendJson(res, 200, {
@@ -412,6 +642,19 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         },
       });
     } catch (err) {
+      if (err instanceof WorkspaceSecurityError) {
+        sendJson(res, 403, {
+          error: {
+            category: "invalid_request",
+            providerId: "runtime",
+            statusCode: 403,
+            retryable: false,
+            message: err.message,
+          },
+        });
+        return;
+      }
+
       const normalized = normalizeThrownError("gateway", err, env);
       const status =
         normalized.statusCode ??
@@ -429,5 +672,5 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     }
   }
 
-  return { server, registry };
+  return { server, registry, runtimeManager };
 }

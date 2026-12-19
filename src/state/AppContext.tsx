@@ -10,6 +10,7 @@ import type { GatewayHealth } from "../core/ai/gatewayClient";
 import type { GenerationRecord, GenerationRequest } from "../core/generation/models";
 import type { GeneratePlanCallbacks } from "../core/generation/orchestrator";
 import type { CreateProjectInput, Project } from "../core/projects/models";
+import type { ProjectRuntimePreferences } from "../core/runtime/contracts";
 import { type AppSettings, DEFAULT_APP_SETTINGS } from "../core/settings/models";
 import {
   AppContext,
@@ -167,6 +168,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
   const deleteProject = useCallback(
     async (projectId: string): Promise<void> => {
       setError(null);
+      await resolvedServices.runtimeClient.cleanupProject(projectId);
       await resolvedServices.projectService.deleteProject(projectId);
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
       setActiveProjectId((current) => {
@@ -269,6 +271,22 @@ export function AppProvider({ children, services }: AppProviderProps) {
     [resolvedServices, syncUpdatedProject]
   );
 
+  const updateRuntimePreferences = useCallback(
+    async (
+      projectId: string,
+      partial: Partial<ProjectRuntimePreferences>
+    ): Promise<Project> => {
+      const updated =
+        await resolvedServices.projectService.updateRuntimePreferences(
+          projectId,
+          partial
+        );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
   const exportProjectJSON = useCallback(
     async (projectId: string): Promise<string> => {
       return resolvedServices.projectService.exportProjectJSON(projectId);
@@ -352,6 +370,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
     aiRegistry: resolvedServices.aiRegistry,
     deploymentRegistry: resolvedServices.deploymentRegistry,
     gatewayClient: resolvedServices.gatewayClient,
+    runtimeClient: resolvedServices.runtimeClient,
     gatewayHealth,
     providerReports,
     refreshGatewayStatus,
@@ -369,6 +388,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
     duplicateFile,
     deleteFile,
     deleteFolder,
+    updateRuntimePreferences,
     exportProjectJSON,
     saveSettings,
     resetSettings,

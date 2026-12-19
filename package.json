@@ -18,7 +18,8 @@
     "typecheck": "npm run typecheck:web && npm run typecheck:gateway",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "smoke:runtime": "tsx scripts/runtime-smoke-test.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

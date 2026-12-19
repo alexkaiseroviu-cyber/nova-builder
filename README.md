@@ -2,7 +2,7 @@
 
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
-> **Current Status:** Phases 0, 1, 2, and **Phase 4 — Filesystem & Code Editor (CodeMirror 6, multi-tab editing, integrated Phase 3 diff review, multi-file search, and Quick Open).
+> **Current Status:** Phases 0–4 merged, and **Phase 5 — Local Runtime Engine, Live Preview & Diagnostics** (isolated child-process web runtime on loopback, live preview iframe, live reload, structured diagnostics, and AI-assisted repair).
 
 ## Core Ownership Principles
 
@@ -40,7 +40,8 @@ npm run dev:gateway   # Local Node AI gateway only (http://127.0.0.1:8787)
 # Quality & Verification
 npm run typecheck     # Type-check web + gateway (strict mode)
 npm run lint          # ESLint 9 flat config across src/ and gateway/
-npm test              # Run all 37 Vitest automated tests (no real API keys needed)
+npm test              # Run all 58 Vitest automated tests (no real API keys needed)
+npm run smoke:runtime # Run real child-process local runtime smoke test
 npm run build         # Build production web bundle (dist/) + gateway (dist-gateway/)
 npm run start:gateway # Run compiled production gateway
 npm run preview       # Preview compiled web bundle
@@ -55,4 +56,6 @@ npm run preview       # Preview compiled web bundle
 - [`docs/PHASE-3-PROMPT-ORCHESTRATION.md`](docs/PHASE-3-PROMPT-ORCHESTRATION.md) — Phase 3 prompt orchestration, diff preview, atomic apply & rollback report
 - [`docs/AI-PROVIDERS.md`](docs/AI-PROVIDERS.md) — Provider setup, streaming contract, and adding new adapters
 - [`docs/SECURITY-CREDENTIALS.md`](docs/SECURITY-CREDENTIALS.md) — Credential isolation, SSRF protection, and threat model
+- [`docs/PHASE-4-FILESYSTEM-EDITOR.md`](docs/PHASE-4-FILESYSTEM-EDITOR.md) — Phase 4 filesystem, CodeMirror 6 editor & integrated diff viewer report
+- [`docs/PHASE-5-LOCAL-RUNTIME-PREVIEW.md`](docs/PHASE-5-LOCAL-RUNTIME-PREVIEW.md) — Phase 5 local runtime engine, live preview, diagnostics & AI repair report
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Full 12-phase roadmap (Phase 0 through Phase 11)

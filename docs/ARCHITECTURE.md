@@ -45,3 +45,9 @@ nova-builder/
 
 - **10 Normalized Error Categories (`NovaProviderErrorCategory`):** `configuration_error`, `missing_credential`, `authentication_error`, `rate_limit`, `provider_unavailable`, `timeout`, `invalid_request`, `model_unavailable`, `streaming_error`, `unknown_provider_error`.
 - **Normalized Stream Union (`NovaStreamEvent`):** `start` → `delta`* → `done` | `error`.
+
+## Phase 5 — Local Runtime Engine, Live Preview & Diagnostics
+
+- **Process Boundary:** Generated web applications never run inside NOVA's browser UI process or directly inside the gateway process. `RuntimeManager` (`gateway/runtime/runtimeManager.ts`) materializes project files into a per-project temporary workspace and spawns a dedicated Node.js child process (`gateway/runtime/previewWorker.ts`) with `shell: false` and an allowlist-only scrubbed environment (`gateway/runtime/envScrubber.ts`).
+- **Shared Runtime Core (`src/core/runtime/`):** Strict lifecycle state machine (`lifecycle.ts`), project compatibility detection & config validation (`compatibility.ts`), loopback-only preview URL validation (`previewUrl.ts`), secret-redacting diagnostic normalization & AI repair prompt builder (`diagnostics.ts`), and browser HTTP/SSE `RuntimeClient` (`runtimeClient.ts`).
+- **Workspace Integration:** `LivePreviewPanel.tsx` renders the real running application in a sandboxed `<iframe>` with responsive viewport presets and live reload; `DiagnosticsConsolePanel.tsx` surfaces compiler/server/browser diagnostics with click-to-jump into CodeMirror and one-click **"Fix with AI"** wired into Phase 3's reviewable diff pipeline.

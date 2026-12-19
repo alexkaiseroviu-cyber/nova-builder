@@ -3,6 +3,7 @@ import {
   inferLanguageFromFilePath,
   validateRelativeFilePath,
 } from "../filesystem/pathValidation";
+import type { ProjectRuntimePreferences } from "../runtime/contracts";
 
 export type ProjectTemplateId = "blank-ts" | "react-web" | "fullstack-api";
 
@@ -18,6 +19,7 @@ export interface ProjectMetadata {
   framework: string;
   schemaVersion: number;
   tags: string[];
+  runtimePreferences?: ProjectRuntimePreferences;
 }
 
 export interface Project {

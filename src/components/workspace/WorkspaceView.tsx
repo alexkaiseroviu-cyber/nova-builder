@@ -2,9 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   Download,
+  Eye,
   FolderTree,
   Pencil,
+  Play,
+  RotateCw,
   Search,
+  Sparkles,
+  Square,
+  Terminal,
 } from "lucide-react";
 import type {
   FileChangeAction,
@@ -21,9 +27,31 @@ import { EditorTabs } from "./EditorTabs";
 import { FileTree } from "./FileTree";
 import { GenerationPanel } from "./GenerationPanel";
 import { QuickOpenModal } from "./QuickOpenModal";
+import { detectProjectRuntime } from "../../core/runtime/compatibility";
+import {
+  createIdleRuntimeStatus,
+  type PreviewViewport,
+  type RuntimeDiagnostic,
+  type RuntimeLogEntry,
+  type RuntimeStatusSnapshot,
+} from "../../core/runtime/contracts";
+import {
+  appendBounded,
+  buildAIRepairPrompt,
+  MAX_RUNTIME_DIAGNOSTICS,
+  MAX_RUNTIME_LOGS,
+} from "../../core/runtime/diagnostics";
+import {
+  DiagnosticsConsolePanel,
+} from "./DiagnosticsConsolePanel";
+import {
+  type BrowserDiagnosticPayload,
+  LivePreviewPanel,
+} from "./LivePreviewPanel";
 import { SearchPanel } from "./SearchPanel";
 
 type SidebarTab = "files" | "search";
+type RightPanelMode = "ai" | "preview";
 
 export function WorkspaceView() {
   const {
@@ -39,6 +67,9 @@ export function WorkspaceView() {
     duplicateFile,
     deleteFile,
     deleteFolder,
+    gatewayHealth,
+    runtimeClient,
+    updateRuntimePreferences,
     exportProjectJSON,
     applyGeneration,
   } = useApp();
@@ -64,12 +95,32 @@ export function WorkspaceView() {
     useState<DiffInspectionTarget | null>(null);
   const [isApplyingFromDiff, setIsApplyingFromDiff] = useState(false);
 
+  // Phase 5: Local Runtime, Live Preview & Diagnostics state
+  const [rightPanelMode, setRightPanelMode] = useState<RightPanelMode>("ai");
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [viewport, setViewport] = useState<PreviewViewport>("desktop");
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatusSnapshot>(() =>
+    createIdleRuntimeStatus(activeProject?.id ?? "")
+  );
+  const [runtimeLogs, setRuntimeLogs] = useState<RuntimeLogEntry[]>([]);
+  const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<RuntimeDiagnostic[]>([]);
+  const [isRuntimeBusy, setIsRuntimeBusy] = useState(false);
+  const [repairPrompt, setRepairPrompt] = useState<{ id: number; prompt: string } | null>(null);
+
   // Reset workspace tabs/buffers when switching projects
   useEffect(() => {
     setPendingGeneration(null);
     setActiveDiffTarget(null);
     setDrafts({});
     setJumpToLine(null);
+    setRepairPrompt(null);
+    const prefs = activeProject?.metadata.runtimePreferences;
+    setRightPanelMode(prefs?.lastRightPanel === "preview" ? "preview" : "ai");
+    setConsoleOpen(Boolean(prefs?.consoleOpen));
+    setViewport(prefs?.viewport ?? "desktop");
+    setRuntimeStatus(createIdleRuntimeStatus(activeProject?.id ?? ""));
+    setRuntimeLogs([]);
+    setRuntimeDiagnostics([]);
 
     if (!activeProject || activeProject.files.length === 0) {
       setOpenTabs([]);
@@ -216,6 +267,196 @@ export function WorkspaceView() {
     [activeProject, drafts, pendingGeneration]
   );
 
+  const runtimeCompatibility = useMemo(
+    () => detectProjectRuntime(activeProject?.files ?? []),
+    [activeProject?.files]
+  );
+
+  const activeProjectId = activeProject?.id ?? null;
+
+  // Load runtime status & subscribe to SSE events when gateway is online
+  useEffect(() => {
+    if (!activeProjectId || !gatewayHealth.online) return;
+    const projectId = activeProjectId;
+    const controller = new AbortController();
+
+    void runtimeClient
+      .getStatus(projectId)
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        setRuntimeStatus(payload.status);
+        setRuntimeLogs(payload.logs);
+        setRuntimeDiagnostics(payload.diagnostics);
+      })
+      .catch(() => {
+        // Ignore if gateway became unreachable
+      });
+
+    void runtimeClient.subscribeEvents(
+      projectId,
+      {
+        onEvent: (event) => {
+          if (event.type === "status") {
+            setRuntimeStatus(event.status);
+          } else if (event.type === "log") {
+            setRuntimeLogs((prev) =>
+              appendBounded(prev, event.log, MAX_RUNTIME_LOGS)
+            );
+          } else if (event.type === "diagnostic") {
+            setRuntimeDiagnostics((prev) =>
+              appendBounded(prev, event.diagnostic, MAX_RUNTIME_DIAGNOSTICS)
+            );
+          }
+        },
+      },
+      controller.signal
+    );
+
+    return () => {
+      controller.abort();
+    };
+  }, [activeProjectId, gatewayHealth.online, runtimeClient]);
+
+  const syncRunningRuntime = useCallback(
+    async (
+      projectId: string,
+      files: { path: string; content: string }[],
+      deletedPaths: string[] = []
+    ) => {
+      if (
+        !gatewayHealth.online ||
+        (runtimeStatus.state !== "running" && runtimeStatus.state !== "reloading")
+      ) {
+        return;
+      }
+      try {
+        const res = await runtimeClient.syncFiles(projectId, files, deletedPaths);
+        setRuntimeStatus(res.status);
+      } catch {
+        // Non-fatal if runtime stopped concurrently
+      }
+    },
+    [gatewayHealth.online, runtimeClient, runtimeStatus.state]
+  );
+
+  const handleStartRuntime = useCallback(async () => {
+    if (!activeProject || isRuntimeBusy) return;
+    setIsRuntimeBusy(true);
+    setRightPanelMode("preview");
+    try {
+      const payload = await runtimeClient.start(
+        activeProject.id,
+        activeProject.files.map((f) => ({ path: f.path, content: f.content }))
+      );
+      setRuntimeStatus(payload.status);
+      setRuntimeLogs(payload.logs);
+      setRuntimeDiagnostics(payload.diagnostics);
+      if (payload.status.state === "failed") {
+        setConsoleOpen(true);
+      }
+    } catch (err) {
+      setConsoleOpen(true);
+      setRuntimeStatus((prev) => ({
+        ...prev,
+        state: "failed",
+        error: {
+          code: "gateway_unreachable",
+          message:
+            err instanceof Error ? err.message : "Failed to start local runtime.",
+          retryable: true,
+        },
+      }));
+    } finally {
+      setIsRuntimeBusy(false);
+    }
+  }, [activeProject, isRuntimeBusy, runtimeClient]);
+
+  const handleStopRuntime = useCallback(async () => {
+    if (!activeProject || isRuntimeBusy) return;
+    setIsRuntimeBusy(true);
+    try {
+      const payload = await runtimeClient.stop(activeProject.id);
+      setRuntimeStatus(payload.status);
+      setRuntimeLogs(payload.logs);
+      setRuntimeDiagnostics(payload.diagnostics);
+    } finally {
+      setIsRuntimeBusy(false);
+    }
+  }, [activeProject, isRuntimeBusy, runtimeClient]);
+
+  const handleRestartRuntime = useCallback(async () => {
+    if (!activeProject || isRuntimeBusy) return;
+    setIsRuntimeBusy(true);
+    setRightPanelMode("preview");
+    try {
+      const payload = await runtimeClient.restart(
+        activeProject.id,
+        activeProject.files.map((f) => ({ path: f.path, content: f.content }))
+      );
+      setRuntimeStatus(payload.status);
+      setRuntimeLogs(payload.logs);
+      setRuntimeDiagnostics(payload.diagnostics);
+    } finally {
+      setIsRuntimeBusy(false);
+    }
+  }, [activeProject, isRuntimeBusy, runtimeClient]);
+
+  const handleBrowserDiagnostic = useCallback(
+    (payload: BrowserDiagnosticPayload) => {
+      if (!activeProject || !runtimeStatus.previewToken) return;
+      void runtimeClient
+        .reportBrowserDiagnostic({
+          projectId: activeProject.id,
+          token: runtimeStatus.previewToken,
+          ...payload,
+        })
+        .catch(() => {
+          // Ignore transient network errors
+        });
+    },
+    [activeProject, runtimeClient, runtimeStatus.previewToken]
+  );
+
+  const handleFixWithAI = useCallback(
+    (selectedDiagnostics: RuntimeDiagnostic[]) => {
+      if (selectedDiagnostics.length === 0) return;
+      const promptText = buildAIRepairPrompt(selectedDiagnostics, activeFilePath);
+      setRepairPrompt({ id: Date.now(), prompt: promptText });
+      setRightPanelMode("ai");
+    },
+    [activeFilePath]
+  );
+
+  const handleViewportChange = useCallback(
+    (nextViewport: PreviewViewport) => {
+      setViewport(nextViewport);
+      if (activeProject) {
+        void updateRuntimePreferences(activeProject.id, { viewport: nextViewport });
+      }
+    },
+    [activeProject, updateRuntimePreferences]
+  );
+
+  const handleRightPanelModeChange = useCallback(
+    (mode: RightPanelMode) => {
+      setRightPanelMode(mode);
+      if (activeProject) {
+        void updateRuntimePreferences(activeProject.id, { lastRightPanel: mode });
+      }
+    },
+    [activeProject, updateRuntimePreferences]
+  );
+
+  const handleToggleConsole = useCallback(() => {
+    setConsoleOpen((prev) => {
+      const next = !prev;
+      if (activeProject) {
+        void updateRuntimePreferences(activeProject.id, { consoleOpen: next });
+      }
+      return next;
+    });
+  }, [activeProject, updateRuntimePreferences]);
+
   const syncAfterGenerationChange = useCallback((record: GenerationRecord) => {
     const touchedPaths = new Set<string>([
       ...record.operations.map((o) => o.path),
@@ -232,7 +473,16 @@ export function WorkspaceView() {
     setActiveDiffTarget((current) =>
       current && current.source === "pending" ? null : current
     );
-  }, []);
+    if (activeProject) {
+      const updatedFiles = record.operations
+        .filter((op) => op.action !== "delete" && typeof op.content === "string")
+        .map((op) => ({ path: op.path, content: op.content! }));
+      const deletedPaths = record.operations
+        .filter((op) => op.action === "delete")
+        .map((op) => op.path);
+      void syncRunningRuntime(activeProject.id, updatedFiles, deletedPaths);
+    }
+  }, [activeProject, syncRunningRuntime]);
 
   const handleApplyPendingFromDiff = useCallback(async () => {
     if (!pendingGeneration || isApplyingFromDiff) return;
@@ -267,10 +517,13 @@ export function WorkspaceView() {
         delete next[activeFile.path];
         return next;
       });
+      await syncRunningRuntime(activeProject.id, [
+        { path: activeFile.path, content: nextContent },
+      ]);
     } finally {
       setIsSaving(false);
     }
-  }, [activeProject, activeFile, drafts, updateFile]);
+  }, [activeProject, activeFile, drafts, updateFile, syncRunningRuntime]);
 
   const handlePendingRecordChange = useCallback(
     (rec: GenerationRecord | null) => {
@@ -382,7 +635,145 @@ export function WorkspaceView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Phase 5 Runtime Controls */}
+          <div className="flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1">
+            <span
+              data-testid="runtime-status-badge"
+              className={
+                "inline-flex items-center gap-1.5 text-[11px] font-medium capitalize " +
+                (runtimeStatus.state === "running"
+                  ? "text-emerald-300"
+                  : runtimeStatus.state === "failed"
+                    ? "text-rose-300"
+                    : runtimeStatus.state === "starting" ||
+                        runtimeStatus.state === "preparing" ||
+                        runtimeStatus.state === "reloading"
+                      ? "text-indigo-300"
+                      : "text-slate-400")
+              }
+            >
+              <span
+                className={
+                  "h-1.5 w-1.5 rounded-full " +
+                  (runtimeStatus.state === "running"
+                    ? "bg-emerald-400"
+                    : runtimeStatus.state === "failed"
+                      ? "bg-rose-400"
+                      : runtimeStatus.state === "starting" ||
+                          runtimeStatus.state === "preparing" ||
+                          runtimeStatus.state === "reloading"
+                        ? "animate-pulse bg-indigo-400"
+                        : "bg-slate-500")
+                }
+              />
+              {runtimeStatus.state}
+            </span>
+
+            {runtimeStatus.state === "running" ||
+            runtimeStatus.state === "reloading" ||
+            runtimeStatus.state === "starting" ||
+            runtimeStatus.state === "preparing" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleStopRuntime()}
+                  disabled={isRuntimeBusy}
+                  className="inline-flex items-center gap-1 rounded bg-rose-600/90 px-2 py-0.5 text-[11px] font-medium text-white transition hover:bg-rose-500 disabled:opacity-50"
+                >
+                  <Square className="h-2.5 w-2.5" />
+                  Stop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRestartRuntime()}
+                  disabled={isRuntimeBusy}
+                  title="Restart local runtime"
+                  className="inline-flex items-center gap-1 rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+                >
+                  <RotateCw className="h-2.5 w-2.5" />
+                  Restart
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleStartRuntime()}
+                disabled={
+                  isRuntimeBusy ||
+                  !gatewayHealth.online ||
+                  !runtimeCompatibility.supported
+                }
+                title={
+                  !gatewayHealth.online
+                    ? "Start local gateway (npm run dev:all) to run"
+                    : !runtimeCompatibility.supported
+                      ? runtimeCompatibility.issues[0] ?? "Unsupported project"
+                      : "Run project in isolated local runtime"
+                }
+                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Play className="h-2.5 w-2.5" />
+                Run
+              </button>
+            )}
+          </div>
+
+          <div
+            role="group"
+            aria-label="Right workspace panel"
+            className="flex items-center rounded-md border border-slate-800 bg-slate-950 p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "ai"}
+              onClick={() => handleRightPanelModeChange("ai")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "ai"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Sparkles className="h-3 w-3" />
+              AI Builder
+            </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "preview"}
+              onClick={() => handleRightPanelModeChange("preview")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "preview"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Eye className="h-3 w-3" />
+              Preview
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={consoleOpen}
+            onClick={handleToggleConsole}
+            className={
+              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition " +
+              (consoleOpen
+                ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                : "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800")
+            }
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            Console
+            {runtimeDiagnostics.filter((d) => d.severity === "error").length > 0 && (
+              <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                {runtimeDiagnostics.filter((d) => d.severity === "error").length}
+              </span>
+            )}
+          </button>
+
           {exportFeedback && (
             <span className="text-xs text-emerald-400">{exportFeedback}</span>
           )}
@@ -477,7 +868,12 @@ export function WorkspaceView() {
                 const created = updated.files.find(
                   (f) => f.path === path.trim().replace(/^\/+/, "")
                 );
-                if (created) openFileInTab(created.path);
+                if (created) {
+                  openFileInTab(created.path);
+                  void syncRunningRuntime(activeProject.id, [
+                    { path: created.path, content: created.content },
+                  ]);
+                }
               }}
               onRenameFile={async (oldPath, newPath) => {
                 const updated = await renameFile(
@@ -502,6 +898,13 @@ export function WorkspaceView() {
                   delete next[oldPath];
                   return next;
                 });
+                if (renamed) {
+                  void syncRunningRuntime(
+                    activeProject.id,
+                    [{ path: renamed.path, content: renamed.content }],
+                    [oldPath]
+                  );
+                }
               }}
               onDuplicateFile={async (sourcePath) => {
                 const { duplicatedPath } = await duplicateFile(
@@ -583,18 +986,58 @@ export function WorkspaceView() {
           )}
         </div>
 
-        {/* Right Pane: AI Builder / Generation Panel */}
-        <GenerationPanel
-          projectId={activeProject.id}
-          activeFilePath={activeFilePath}
-          pendingRecord={pendingGeneration}
-          onPendingRecordChange={handlePendingRecordChange}
-          onSelectFile={openFileInTab}
-          onInspectDiff={(target) => setActiveDiffTarget(target)}
-          onGenerationApplied={syncAfterGenerationChange}
-          onGenerationRolledBack={syncAfterGenerationChange}
-        />
+        {/* Right Pane: AI Builder OR Live Preview */}
+        {rightPanelMode === "preview" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+            <LivePreviewPanel
+              status={runtimeStatus}
+              compatibility={runtimeCompatibility}
+              gatewayReachable={gatewayHealth.online}
+              viewport={viewport}
+              isBusy={isRuntimeBusy}
+              errorDiagnostics={runtimeDiagnostics.filter(
+                (d) => d.severity === "error"
+              )}
+              onViewportChange={handleViewportChange}
+              onStart={() => void handleStartRuntime()}
+              onStop={() => void handleStopRuntime()}
+              onRestart={() => void handleRestartRuntime()}
+              onBrowserDiagnostic={handleBrowserDiagnostic}
+              onFixWithAI={handleFixWithAI}
+            />
+          </div>
+        ) : (
+          <GenerationPanel
+            projectId={activeProject.id}
+            activeFilePath={activeFilePath}
+            pendingRecord={pendingGeneration}
+            onPendingRecordChange={handlePendingRecordChange}
+            onSelectFile={openFileInTab}
+            onInspectDiff={(target) => setActiveDiffTarget(target)}
+            onGenerationApplied={syncAfterGenerationChange}
+            onGenerationRolledBack={syncAfterGenerationChange}
+            externalRepairPrompt={repairPrompt}
+            onClearRepairPrompt={() => setRepairPrompt(null)}
+          />
+        )}
       </div>
+
+      {consoleOpen && (
+        <DiagnosticsConsolePanel
+          status={runtimeStatus}
+          diagnostics={runtimeDiagnostics}
+          logs={runtimeLogs}
+          onClear={() => {
+            setRuntimeDiagnostics([]);
+            setRuntimeLogs([]);
+            if (gatewayHealth.online) {
+              void runtimeClient.clearDiagnostics(activeProject.id).catch(() => {});
+            }
+          }}
+          onJumpToLocation={(filePath, line) => handleJumpToMatch(filePath, line)}
+          onFixWithAI={handleFixWithAI}
+        />
+      )}
 
       <QuickOpenModal
         open={quickOpenVisible}
@@ -633,6 +1076,7 @@ export function WorkspaceView() {
             return next;
           });
           setOpenTabs((prev) => prev.filter((p) => p !== pathToRemove));
+          void syncRunningRuntime(activeProject.id, [], [pathToRemove]);
           setDeleteFileTarget(null);
         }}
       />
@@ -657,6 +1101,7 @@ export function WorkspaceView() {
             return next;
           });
           setOpenTabs((prev) => prev.filter((p) => !removedSet.has(p)));
+          void syncRunningRuntime(activeProject.id, [], deletedPaths);
           setDeleteFolderTarget(null);
         }}
       />

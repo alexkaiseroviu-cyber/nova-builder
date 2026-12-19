@@ -4,7 +4,7 @@ import { useApp } from "../../state/appServices";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ErrorBanner } from "../common/ErrorBanner";
 import { RenameProjectModal } from "../dashboard/RenameProjectModal";
-import { CapabilitiesPanel } from "./CapabilitiesPanel";
+import { GenerationPanel } from "./GenerationPanel";
 import { CodeEditor } from "./CodeEditor";
 import { FileTree } from "./FileTree";
 
@@ -239,7 +239,11 @@ export function WorkspaceView() {
           onSave={handleSaveActiveFile}
         />
 
-        <CapabilitiesPanel />
+        <GenerationPanel
+          projectId={activeProject.id}
+          activeFilePath={activeFilePath}
+          onSelectFile={setActiveFilePath}
+        />
       </div>
 
       <RenameProjectModal

@@ -12,6 +12,7 @@ nova-builder/
 │   │   ├── storage/            # NovaStorageAdapter, IndexedDBStorageAdapter, MemoryStorageAdapter
 │   │   ├── settings/           # Non-secret AppSettings & SettingsService
 │   │   ├── ai/                 # Shared contracts, NovaProviderError, NovaStreamEvent, GatewayAIClient
+│   │   ├── generation/         # Context builder, untrusted JSON parser, atomic diff/apply/rollback, GenerationOrchestrator
 │   │   └── deployment/         # DeploymentConnector contracts & DeploymentConnectorRegistry
 │   ├── state/                  # AppProvider & dependency-injected AppServices
 │   ├── components/             # Dashboard, Workspace, Settings (+ ProviderPlayground), Common
@@ -36,7 +37,7 @@ nova-builder/
 
 ## 3. Core Data Models & Persistence
 
-- **Projects & Files:** Persisted locally in IndexedDB (`nova-builder-db`, schema v1) via `IndexedDBStorageAdapter`. All persistence goes through `NovaStorageAdapter`.
+- **Projects & Files:** Persisted locally in IndexedDB (`nova-builder-db`, schema v2 — `projects`, `settings`, and `generations` stores) via `IndexedDBStorageAdapter`. All persistence goes through `NovaStorageAdapter`.
 - **Settings:** Only non-secret configuration (selected provider, model, endpoint URLs, timeout, Generic HTTP non-secret mapping, editor font size) is stored in IndexedDB.
 
 ## 4. Shared AI Error & Streaming Contracts

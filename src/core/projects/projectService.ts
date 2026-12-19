@@ -1,3 +1,9 @@
+import {
+  PathValidationError,
+  buildDuplicatePath,
+  isPathInsideFolder,
+  validateFolderPath,
+} from "../filesystem/pathValidation";
 import type { ProjectStorageAdapter } from "../storage/storageAdapter";
 import {
   type CreateProjectInput,
@@ -216,6 +222,98 @@ export class ProjectService {
     };
     await this.storage.saveProject(updated);
     return updated;
+  }
+
+  public async duplicateFile(
+    projectId: string,
+    sourcePath: string,
+    rawTargetPath?: string
+  ): Promise<{ project: Project; duplicatedPath: string }> {
+    const existing = await this.requireProject(projectId);
+    const normalizedSource = validateFilePath(sourcePath);
+    const source = existing.files.find((f) => f.path === normalizedSource);
+    if (!source) {
+      throw new ValidationError(
+        `File "${normalizedSource}" does not exist in project.`
+      );
+    }
+
+    const existingPaths = new Set(existing.files.map((f) => f.path));
+    let targetPath: string;
+    if (rawTargetPath !== undefined) {
+      targetPath = validateFilePath(rawTargetPath);
+      if (existingPaths.has(targetPath)) {
+        throw new ValidationError(`A file already exists at "${targetPath}".`);
+      }
+    } else {
+      try {
+        targetPath = buildDuplicatePath(normalizedSource, existingPaths);
+      } catch (err) {
+        if (err instanceof PathValidationError) {
+          throw new ValidationError(err.message);
+        }
+        throw err;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const copyFile: ProjectFile = {
+      path: targetPath,
+      content: source.content,
+      language: inferLanguageFromPath(targetPath),
+      updatedAt: now,
+    };
+
+    const updated: Project = {
+      ...existing,
+      updatedAt: now,
+      files: [...existing.files, copyFile].sort((a, b) =>
+        a.path.localeCompare(b.path)
+      ),
+    };
+    await this.storage.saveProject(updated);
+    return { project: updated, duplicatedPath: targetPath };
+  }
+
+  public async deleteFolder(
+    projectId: string,
+    rawFolderPath: string
+  ): Promise<{ project: Project; deletedPaths: string[] }> {
+    const existing = await this.requireProject(projectId);
+    let normalizedFolder: string;
+    try {
+      normalizedFolder = validateFolderPath(rawFolderPath);
+    } catch (err) {
+      if (err instanceof PathValidationError) {
+        throw new ValidationError(err.message);
+      }
+      throw err;
+    }
+
+    const deletedPaths: string[] = [];
+    const remainingFiles: ProjectFile[] = [];
+
+    for (const file of existing.files) {
+      if (isPathInsideFolder(file.path, normalizedFolder)) {
+        deletedPaths.push(file.path);
+      } else {
+        remainingFiles.push(file);
+      }
+    }
+
+    if (deletedPaths.length === 0) {
+      throw new ValidationError(
+        `Folder "${normalizedFolder}" does not contain any files.`
+      );
+    }
+
+    const updated: Project = {
+      ...existing,
+      updatedAt: new Date().toISOString(),
+      files: remainingFiles,
+    };
+    await this.storage.saveProject(updated);
+    return { project: updated, deletedPaths };
   }
 
   public async exportProjectJSON(projectId: string): Promise<string> {

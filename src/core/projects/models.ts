@@ -1,3 +1,9 @@
+import {
+  PathValidationError,
+  inferLanguageFromFilePath,
+  validateRelativeFilePath,
+} from "../filesystem/pathValidation";
+
 export type ProjectTemplateId = "blank-ts" | "react-web" | "fullstack-api";
 
 export interface ProjectFile {
@@ -55,7 +61,6 @@ export class ValidationError extends Error {
 
 const MAX_PROJECT_NAME_LENGTH = 80;
 const MAX_DESCRIPTION_LENGTH = 300;
-const SAFE_PATH_SEGMENT = /^[a-zA-Z0-9._-]+$/;
 
 export function validateProjectName(rawName: string): string {
   const trimmed = rawName.trim();
@@ -81,45 +86,18 @@ export function validateProjectDescription(rawDescription: string | undefined): 
 }
 
 export function validateFilePath(rawPath: string): string {
-  const normalized = rawPath.trim().replace(/^\/+/, "").replace(/\\/g, "/");
-  if (normalized.length === 0) {
-    throw new ValidationError("File path cannot be empty.");
-  }
-  if (normalized.endsWith("/")) {
-    throw new ValidationError("File path must point to a file, not a directory.");
-  }
-  const segments = normalized.split("/");
-  for (const segment of segments) {
-    if (segment === "" || segment === "." || segment === "..") {
-      throw new ValidationError(
-        "File path cannot contain empty segments or directory traversal (..)."
-      );
+  try {
+    return validateRelativeFilePath(rawPath, { allowLeadingSlash: true });
+  } catch (err) {
+    if (err instanceof PathValidationError) {
+      throw new ValidationError(err.message);
     }
-    if (!SAFE_PATH_SEGMENT.test(segment)) {
-      throw new ValidationError(
-        `Invalid path segment "${segment}". Use letters, numbers, dots, hyphens, or underscores.`
-      );
-    }
+    throw err;
   }
-  return normalized;
 }
 
 export function inferLanguageFromPath(path: string): string {
-  const lower = path.toLowerCase();
-  if (lower.endsWith(".tsx")) return "tsx";
-  if (lower.endsWith(".ts")) return "typescript";
-  if (lower.endsWith(".jsx")) return "jsx";
-  if (lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs")) {
-    return "javascript";
-  }
-  if (lower.endsWith(".json")) return "json";
-  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
-  if (lower.endsWith(".css")) return "css";
-  if (lower.endsWith(".md")) return "markdown";
-  if (lower.endsWith(".yml") || lower.endsWith(".yaml")) return "yaml";
-  if (lower.endsWith(".sql")) return "sql";
-  if (lower.endsWith(".sh")) return "shell";
-  return "plaintext";
+  return inferLanguageFromFilePath(path);
 }
 
 export function toPackageSlug(name: string): string {

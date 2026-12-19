@@ -2,7 +2,7 @@
 
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
-> **Current Status:** Phases 0, 1, 2, and **Phase 3 (Prompt Orchestration & Application Generation)** are complete and verified.
+> **Current Status:** Phases 0, 1, 2, and **Phase 4 — Filesystem & Code Editor (CodeMirror 6, multi-tab editing, integrated Phase 3 diff review, multi-file search, and Quick Open).
 
 ## Core Ownership Principles
 

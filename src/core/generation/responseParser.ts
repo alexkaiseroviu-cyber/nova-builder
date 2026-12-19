@@ -1,4 +1,4 @@
-import { validateFilePath } from "../projects/models";
+import { validateRelativeFilePath } from "../filesystem/pathValidation";
 import {
   type FileChangeAction,
   type FileChangeOperation,
@@ -41,20 +41,11 @@ function validateStrictRelativePath(rawPath: unknown): string {
   if (typeof rawPath !== "string") {
     throw new GenerationParseError("Every file operation must include a string path.");
   }
-  if (rawPath.includes("\0")) {
-    throw new GenerationParseError("File path contains an illegal null byte.");
-  }
-  const trimmed = rawPath.trim();
-  if (trimmed.startsWith("/") || trimmed.startsWith("\\") || /^[a-zA-Z]:/.test(trimmed)) {
-    throw new GenerationParseError(
-      `Absolute file path "${trimmed}" is not allowed. Paths must be relative to the project root.`
-    );
-  }
   try {
-    return validateFilePath(trimmed);
+    return validateRelativeFilePath(rawPath, { allowLeadingSlash: false });
   } catch (err) {
     throw new GenerationParseError(
-      err instanceof Error ? err.message : `Invalid file path "${trimmed}".`
+      err instanceof Error ? err.message : `Invalid file path "${rawPath}".`
     );
   }
 }

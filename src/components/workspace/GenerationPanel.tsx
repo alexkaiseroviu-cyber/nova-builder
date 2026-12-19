@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   Cpu,
+  GitCompare,
   History,
   Loader2,
   RotateCcw,
@@ -15,13 +16,19 @@ import {
 import type { GenerationRecord } from "../../core/generation/models";
 import { useApp } from "../../state/appServices";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import type { DiffInspectionTarget } from "./DiffViewer";
 
 type PanelTab = "generate" | "history" | "providers";
 
 interface GenerationPanelProps {
   projectId: string;
   activeFilePath: string | null;
+  pendingRecord?: GenerationRecord | null;
+  onPendingRecordChange?: (record: GenerationRecord | null) => void;
   onSelectFile?: (path: string) => void;
+  onInspectDiff?: (target: DiffInspectionTarget) => void;
+  onGenerationApplied?: (record: GenerationRecord) => void;
+  onGenerationRolledBack?: (record: GenerationRecord) => void;
 }
 
 function statusBadgeClass(status: GenerationRecord["status"]): string {
@@ -44,7 +51,12 @@ function statusBadgeClass(status: GenerationRecord["status"]): string {
 export function GenerationPanel({
   projectId,
   activeFilePath,
+  pendingRecord: controlledPendingRecord,
+  onPendingRecordChange,
   onSelectFile,
+  onInspectDiff,
+  onGenerationApplied,
+  onGenerationRolledBack,
 }: GenerationPanelProps) {
   const {
     settings,
@@ -62,8 +74,20 @@ export function GenerationPanel({
   const [prompt, setPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
-  const [pendingRecord, setPendingRecord] = useState<GenerationRecord | null>(
-    null
+  const [internalPendingRecord, setInternalPendingRecord] =
+    useState<GenerationRecord | null>(null);
+  const isControlled = controlledPendingRecord !== undefined;
+  const pendingRecord = isControlled
+    ? controlledPendingRecord
+    : internalPendingRecord;
+  const setPendingRecord = useCallback(
+    (next: GenerationRecord | null) => {
+      if (!isControlled) {
+        setInternalPendingRecord(next);
+      }
+      onPendingRecordChange?.(next);
+    },
+    [isControlled, onPendingRecordChange]
   );
   const [panelError, setPanelError] = useState<string | null>(null);
   const [isApplying, setIsApplying] = useState(false);
@@ -84,7 +108,7 @@ export function GenerationPanel({
     setPanelError(null);
     setStreamPreview("");
     void loadHistory();
-  }, [projectId, loadHistory]);
+  }, [projectId, loadHistory, setPendingRecord]);
 
   const activeProvider = providerReports.find(
     (p) => p.id === settings.defaultAIProviderId
@@ -164,6 +188,7 @@ export function GenerationPanel({
       setPrompt("");
       setStreamPreview("");
       await loadHistory();
+      onGenerationApplied?.(record);
       const firstChanged = record.operations.find((op) => op.action !== "delete");
       if (firstChanged && onSelectFile) {
         onSelectFile(firstChanged.path);
@@ -182,9 +207,10 @@ export function GenerationPanel({
     setIsRollingBack(true);
     setPanelError(null);
     try {
-      await rollbackGeneration(rollbackTarget.id);
+      const { record } = await rollbackGeneration(rollbackTarget.id);
       setRollbackTarget(null);
       await loadHistory();
+      onGenerationRolledBack?.(record);
     } catch (err) {
       setPanelError(
         err instanceof Error ? err.message : "Failed to roll back generation."
@@ -402,26 +428,71 @@ export function GenerationPanel({
                     className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] font-medium text-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const snap = pendingRecord.snapshots.find(
+                            (s) => s.path === diff.path
+                          );
+                          onInspectDiff?.({
+                            path: diff.path,
+                            action: diff.action,
+                            oldContent: snap ? snap.previousContent : null,
+                            newContent: snap ? snap.nextContent : null,
+                            rationale: diff.rationale,
+                            source: "pending",
+                            sourceLabel: "Pending AI Plan",
+                            recordId: pendingRecord.id,
+                          });
+                        }}
+                        className="truncate text-left font-mono text-[11px] font-medium text-indigo-200 hover:text-white hover:underline"
+                      >
                         {diff.action === "create"
                           ? "+ "
                           : diff.action === "delete"
                             ? "- "
                             : "~ "}
                         {diff.path}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px]">
-                        {diff.linesAdded > 0 && (
-                          <span className="text-emerald-400">
-                            +{diff.linesAdded}
-                          </span>
-                        )}{" "}
-                        {diff.linesRemoved > 0 && (
-                          <span className="text-rose-400">
-                            -{diff.linesRemoved}
-                          </span>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="font-mono text-[10px]">
+                          {diff.linesAdded > 0 && (
+                            <span className="text-emerald-400">
+                              +{diff.linesAdded}
+                            </span>
+                          )}{" "}
+                          {diff.linesRemoved > 0 && (
+                            <span className="text-rose-400">
+                              -{diff.linesRemoved}
+                            </span>
+                          )}
+                        </span>
+                        {onInspectDiff && (
+                          <button
+                            type="button"
+                            aria-label={`Open diff for ${diff.path}`}
+                            onClick={() => {
+                              const snap = pendingRecord.snapshots.find(
+                                (s) => s.path === diff.path
+                              );
+                              onInspectDiff({
+                                path: diff.path,
+                                action: diff.action,
+                                oldContent: snap ? snap.previousContent : null,
+                                newContent: snap ? snap.nextContent : null,
+                                rationale: diff.rationale,
+                                source: "pending",
+                                sourceLabel: "Pending AI Plan",
+                                recordId: pendingRecord.id,
+                              });
+                            }}
+                            className="inline-flex items-center gap-0.5 rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                          >
+                            <GitCompare className="h-2.5 w-2.5" />
+                            Diff
+                          </button>
                         )}
-                      </span>
+                      </div>
                     </div>
                     {diff.rationale && (
                       <p className="mt-1 text-[11px] text-slate-400">
@@ -520,6 +591,44 @@ export function GenerationPanel({
                 )}
                 {rec.error && (
                   <p className="mt-1.5 text-[11px] text-rose-300">{rec.error}</p>
+                )}
+                {onInspectDiff && rec.snapshots.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {rec.snapshots.map((snap) => {
+                      const diffInfo = rec.diffSummaries.find(
+                        (d) => d.path === snap.path
+                      );
+                      const action =
+                        diffInfo?.action ??
+                        (!snap.existedBefore
+                          ? "create"
+                          : snap.nextContent === null
+                            ? "delete"
+                            : "update");
+                      return (
+                        <button
+                          key={snap.path}
+                          type="button"
+                          onClick={() =>
+                            onInspectDiff({
+                              path: snap.path,
+                              action,
+                              oldContent: snap.previousContent,
+                              newContent: snap.nextContent,
+                              rationale: diffInfo?.rationale,
+                              source: "history",
+                              sourceLabel: `History • ${rec.status}`,
+                              recordId: rec.id,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300 transition hover:border-indigo-500/50 hover:text-indigo-200"
+                        >
+                          <GitCompare className="h-2.5 w-2.5 text-indigo-400" />
+                          {snap.path}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
                 {rec.status === "applied" && (
                   <button

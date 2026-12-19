@@ -1,3 +1,5 @@
+import { computeFileDiff } from "../filesystem/diff";
+import { validateRelativeFilePath } from "../filesystem/pathValidation";
 import {
   type Project,
   type ProjectFile,
@@ -17,57 +19,20 @@ export function computeDiffSummary(
   operation: FileChangeOperation,
   existingFile: ProjectFile | undefined
 ): DiffSummary {
-  const prevLines = existingFile ? existingFile.content.split("\n") : [];
-  const nextLines =
-    operation.action === "delete"
-      ? []
-      : (operation.content ?? "").split("\n");
+  const prevContent = existingFile ? existingFile.content : null;
+  const nextContent =
+    operation.action === "delete" ? null : (operation.content ?? "");
 
-  const previewLines: DiffLine[] = [];
-  let linesAdded = 0;
-  let linesRemoved = 0;
-
-  if (operation.action === "create") {
-    linesAdded = nextLines.length;
-    for (const line of nextLines.slice(0, MAX_PREVIEW_LINES)) {
-      previewLines.push({ type: "added", text: line });
-    }
-  } else if (operation.action === "delete") {
-    linesRemoved = prevLines.length;
-    for (const line of prevLines.slice(0, MAX_PREVIEW_LINES)) {
-      previewLines.push({ type: "removed", text: line });
-    }
-  } else {
-    const maxLen = Math.max(prevLines.length, nextLines.length);
-    for (let i = 0; i < maxLen; i += 1) {
-      const prev = prevLines[i];
-      const next = nextLines[i];
-      if (prev === next) {
-        if (prev !== undefined && previewLines.length < MAX_PREVIEW_LINES) {
-          previewLines.push({ type: "context", text: prev });
-        }
-      } else {
-        if (prev !== undefined) {
-          linesRemoved += 1;
-          if (previewLines.length < MAX_PREVIEW_LINES) {
-            previewLines.push({ type: "removed", text: prev });
-          }
-        }
-        if (next !== undefined) {
-          linesAdded += 1;
-          if (previewLines.length < MAX_PREVIEW_LINES) {
-            previewLines.push({ type: "added", text: next });
-          }
-        }
-      }
-    }
-  }
+  const computed = computeFileDiff(prevContent, nextContent);
+  const previewLines: DiffLine[] = computed.unified
+    .slice(0, MAX_PREVIEW_LINES)
+    .map((line) => ({ type: line.type, text: line.text }));
 
   return {
     path: operation.path,
     action: operation.action,
-    linesAdded,
-    linesRemoved,
+    linesAdded: computed.linesAdded,
+    linesRemoved: computed.linesRemoved,
     previewLines,
     rationale: operation.rationale,
   };
@@ -82,27 +47,36 @@ export function buildSnapshotsAndDiffs(
   const diffSummaries: DiffSummary[] = [];
 
   for (const op of operations) {
-    const existing = fileMap.get(op.path);
+    let safePath: string;
+    try {
+      safePath = validateRelativeFilePath(op.path, { allowLeadingSlash: false });
+    } catch (err) {
+      throw new GenerationParseError(
+        err instanceof Error ? err.message : `Invalid file path "${op.path}".`
+      );
+    }
+
+    const existing = fileMap.get(safePath);
     if (op.action === "create" && existing) {
       throw new GenerationParseError(
-        `Cannot create "${op.path}": file already exists in project.`
+        `Cannot create "${safePath}": file already exists in project.`
       );
     }
     if ((op.action === "update" || op.action === "delete") && !existing) {
       throw new GenerationParseError(
-        `Cannot ${op.action} "${op.path}": file does not exist in project.`
+        `Cannot ${op.action} "${safePath}": file does not exist in project.`
       );
     }
 
     snapshots.push({
-      path: op.path,
+      path: safePath,
       existedBefore: existing !== undefined,
       previousContent: existing ? existing.content : null,
       previousLanguage: existing ? existing.language : null,
       nextContent: op.action === "delete" ? null : (op.content ?? ""),
     });
 
-    diffSummaries.push(computeDiffSummary(op, existing));
+    diffSummaries.push(computeDiffSummary({ ...op, path: safePath }, existing));
   }
 
   return { snapshots, diffSummaries };
@@ -120,13 +94,14 @@ export function applyOperationsAtomically(
   );
 
   for (const op of operations) {
+    const safePath = validateRelativeFilePath(op.path, { allowLeadingSlash: false });
     if (op.action === "delete") {
-      nextMap.delete(op.path);
+      nextMap.delete(safePath);
     } else {
-      nextMap.set(op.path, {
-        path: op.path,
+      nextMap.set(safePath, {
+        path: safePath,
         content: op.content ?? "",
-        language: inferLanguageFromPath(op.path),
+        language: inferLanguageFromPath(safePath),
         updatedAt: now,
       });
     }

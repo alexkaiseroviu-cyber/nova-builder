@@ -5,7 +5,7 @@ import {
 } from "../filesystem/pathValidation";
 import type { ProjectRuntimePreferences } from "../runtime/contracts";
 
-export type ProjectTemplateId = "blank-ts" | "react-web" | "fullstack-api";
+export type ProjectTemplateId = "blank-ts" | "react-web" | "fullstack-api" | "fullstack-app";
 
 export interface ProjectFile {
   path: string;

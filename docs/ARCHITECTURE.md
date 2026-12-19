@@ -51,3 +51,11 @@ nova-builder/
 - **Process Boundary:** Generated web applications never run inside NOVA's browser UI process or directly inside the gateway process. `RuntimeManager` (`gateway/runtime/runtimeManager.ts`) materializes project files into a per-project temporary workspace and spawns a dedicated Node.js child process (`gateway/runtime/previewWorker.ts`) with `shell: false` and an allowlist-only scrubbed environment (`gateway/runtime/envScrubber.ts`).
 - **Shared Runtime Core (`src/core/runtime/`):** Strict lifecycle state machine (`lifecycle.ts`), project compatibility detection & config validation (`compatibility.ts`), loopback-only preview URL validation (`previewUrl.ts`), secret-redacting diagnostic normalization & AI repair prompt builder (`diagnostics.ts`), and browser HTTP/SSE `RuntimeClient` (`runtimeClient.ts`).
 - **Workspace Integration:** `LivePreviewPanel.tsx` renders the real running application in a sandboxed `<iframe>` with responsive viewport presets and live reload; `DiagnosticsConsolePanel.tsx` surfaces compiler/server/browser diagnostics with click-to-jump into CodeMirror and one-click **"Fix with AI"** wired into Phase 3's reviewable diff pipeline.
+
+## Phase 6 — Full-Stack Backend Runtime, Preview Proxy & SQLite Engine
+
+- **Backend Worker (`gateway/runtime/backendWorker.ts`)**: Isolated Node.js child process (`shell: false`, scrubbed project-scoped env) compiling and running TypeScript HTTP APIs on loopback.
+- **Unified Preview Proxy (`gateway/runtime/previewWorker.ts`)**: Routes `/api/*` from the frontend preview origin to the running backend loopback port with independent service restart support.
+- **SQLite Database Adapter (`gateway/runtime/sqliteAdapter.ts`)**: Real `node:sqlite` (`DatabaseSync`) schema inspection, transactional migration runner with destructive-operation confirmation, and masked sample queries.
+- **Explicit Dependency Installer (`gateway/runtime/dependencyInstaller.ts`)**: Approval-gated `npm install --ignore-scripts` with strict package/version validation and cancellation.
+- See [`docs/PHASE-6-FULLSTACK-RUNTIME.md`](./PHASE-6-FULLSTACK-RUNTIME.md) for full details and security boundaries.

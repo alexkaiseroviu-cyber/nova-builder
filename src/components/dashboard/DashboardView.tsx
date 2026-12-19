@@ -182,7 +182,8 @@ export function DashboardView() {
           <option value="all">All Templates</option>
           <option value="react-web">React Web App</option>
           <option value="blank-ts">Blank TypeScript App</option>
-          <option value="fullstack-api">Full-Stack API Starter</option>
+          <option value="fullstack-app">Full-Stack React + Node + SQLite</option>
+          <option value="fullstack-api">Node.js API Starter</option>
         </select>
       </div>
 

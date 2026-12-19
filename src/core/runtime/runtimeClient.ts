@@ -1,4 +1,14 @@
 import type {
+  ApiTestRequest,
+  ApiTestResponse,
+  DatabaseInspectionPayload,
+  DatabaseSamplePayload,
+  DependencyInstallPlan,
+  DependencyInstallResult,
+  MigrationPreview,
+  MigrationRecord,
+} from "./contracts";
+import type {
   RuntimeBrowserDiagnosticInput,
   RuntimeConfig,
   RuntimeFileInput,
@@ -143,6 +153,124 @@ export class RuntimeClient {
         body: JSON.stringify({ projectId }),
       }
     );
+  }
+
+  public async restartService(
+    projectId: string,
+    service: "frontend" | "backend",
+    files: RuntimeFileInput[],
+    config?: RuntimeConfig,
+    signal?: AbortSignal
+  ): Promise<RuntimeStatusPayload> {
+    return this.requestJson<RuntimeStatusPayload>(
+      "/api/runtime/restart-service",
+      {
+        method: "POST",
+        body: JSON.stringify({ projectId, service, files, config }),
+        signal,
+      }
+    );
+  }
+
+  public async inspectDatabase(
+    projectId: string,
+    files: RuntimeFileInput[]
+  ): Promise<DatabaseInspectionPayload> {
+    return this.requestJson<DatabaseInspectionPayload>(
+      "/api/runtime/database/inspect",
+      {
+        method: "POST",
+        body: JSON.stringify({ projectId, files }),
+      }
+    );
+  }
+
+  public async previewMigrations(
+    projectId: string,
+    files: RuntimeFileInput[]
+  ): Promise<MigrationPreview> {
+    return this.requestJson<MigrationPreview>(
+      "/api/runtime/database/migrations/preview",
+      {
+        method: "POST",
+        body: JSON.stringify({ projectId, files }),
+      }
+    );
+  }
+
+  public async applyMigrations(
+    projectId: string,
+    files: RuntimeFileInput[],
+    confirmDestructive = false
+  ): Promise<{ applied: MigrationRecord[]; inspection: DatabaseInspectionPayload }> {
+    return this.requestJson<{
+      applied: MigrationRecord[];
+      inspection: DatabaseInspectionPayload;
+    }>("/api/runtime/database/migrations/apply", {
+      method: "POST",
+      body: JSON.stringify({ projectId, files, confirmDestructive }),
+    });
+  }
+
+  public async getTableSample(
+    projectId: string,
+    files: RuntimeFileInput[],
+    tableName: string,
+    limit = 25
+  ): Promise<DatabaseSamplePayload> {
+    return this.requestJson<DatabaseSamplePayload>(
+      "/api/runtime/database/sample",
+      {
+        method: "POST",
+        body: JSON.stringify({ projectId, files, tableName, limit }),
+      }
+    );
+  }
+
+  public async planDependencies(
+    projectId: string,
+    files: RuntimeFileInput[]
+  ): Promise<DependencyInstallPlan> {
+    return this.requestJson<DependencyInstallPlan>(
+      "/api/runtime/dependencies/plan",
+      {
+        method: "POST",
+        body: JSON.stringify({ projectId, files }),
+      }
+    );
+  }
+
+  public async installDependencies(
+    projectId: string,
+    files: RuntimeFileInput[],
+    options: {
+      approved: boolean;
+      packages?: Array<{ name: string; version: string }>;
+      signal?: AbortSignal;
+    }
+  ): Promise<DependencyInstallResult> {
+    return this.requestJson<DependencyInstallResult>(
+      "/api/runtime/dependencies/install",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          projectId,
+          files,
+          approved: options.approved,
+          packages: options.packages,
+        }),
+        signal: options.signal,
+      }
+    );
+  }
+
+  public async testApiEndpoint(
+    input: ApiTestRequest
+  ): Promise<ApiTestResponse> {
+    return this.requestJson<ApiTestResponse>("/api/runtime/api-test", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 
   public async cleanupProject(projectId: string): Promise<void> {

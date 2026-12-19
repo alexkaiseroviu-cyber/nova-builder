@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { isForbiddenProjectEnvKey } from "../../src/core/fullstack/envConfig.js";
+
 const ALLOWED_BASE_ENV_KEYS = new Set([
   "PATH",
   "HOME",
@@ -43,4 +46,46 @@ export function buildScrubbedRuntimeEnv(
   }
 
   return scrubbed;
+}
+
+/**
+ * Builds a scrubbed environment for a project's backend Node.js child process.
+ * Strictly separates host/NOVA gateway credentials from project-scoped runtime vars.
+ */
+export function buildProjectBackendEnv(
+  hostEnv: Record<string, string | undefined>,
+  runtimeVars: Record<string, string>,
+  projectEnvVars: Record<string, string> = {},
+  options: {
+    databasePath: string;
+    port: number;
+    sessionSecret?: string;
+  }
+): { env: Record<string, string>; secretValues: string[] } {
+  const env = buildScrubbedRuntimeEnv(hostEnv, runtimeVars);
+  const secretValues: string[] = [];
+
+  // Controlled loopback & isolated data defaults
+  env.HOST = "127.0.0.1";
+  env.PORT = String(options.port);
+  env.DATABASE_PATH = options.databasePath;
+
+  // Per-project ephemeral signing secret unless overridden by user project env
+  const sessionSecret =
+    projectEnvVars.SESSION_SECRET && projectEnvVars.SESSION_SECRET.trim().length >= 16
+      ? projectEnvVars.SESSION_SECRET.trim()
+      : options.sessionSecret ?? randomBytes(32).toString("hex");
+  env.SESSION_SECRET = sessionSecret;
+  secretValues.push(sessionSecret);
+
+  for (const [key, value] of Object.entries(projectEnvVars)) {
+    if (isForbiddenProjectEnvKey(key)) continue;
+    if (key === "HOST" || key === "PORT" || key === "DATABASE_PATH") continue;
+    env[key] = value;
+    if (SENSITIVE_KEY_FRAGMENT.test(key) && value.length >= 6) {
+      secretValues.push(value);
+    }
+  }
+
+  return { env, secretValues };
 }

@@ -22,6 +22,7 @@
     "gateway/**/*.ts",
     "src/core/ai/contracts.ts",
     "src/core/filesystem/pathValidation.ts",
+    "src/core/fullstack/**/*.ts",
     "src/core/runtime/contracts.ts",
     "src/core/runtime/lifecycle.ts",
     "src/core/runtime/compatibility.ts",

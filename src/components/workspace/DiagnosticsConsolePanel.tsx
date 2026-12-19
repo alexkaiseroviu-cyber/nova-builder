@@ -21,6 +21,7 @@ import type {
 
 type ConsoleTab = "diagnostics" | "logs";
 type SeverityFilter = "all" | RuntimeDiagnosticSeverity;
+type ServiceFilter = "all" | "frontend" | "backend" | "api" | "database" | "dependency";
 
 interface DiagnosticsConsolePanelProps {
   status: RuntimeStatusSnapshot;
@@ -41,6 +42,7 @@ export function DiagnosticsConsolePanel({
 }: DiagnosticsConsolePanelProps) {
   const [tab, setTab] = useState<ConsoleTab>("diagnostics");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
+  const [serviceFilter, setServiceFilter] = useState<ServiceFilter>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -54,9 +56,27 @@ export function DiagnosticsConsolePanel({
   );
 
   const filteredDiagnostics = useMemo(() => {
-    if (severityFilter === "all") return diagnostics;
-    return diagnostics.filter((d) => d.severity === severityFilter);
-  }, [diagnostics, severityFilter]);
+    return diagnostics.filter((d) => {
+      if (severityFilter !== "all" && d.severity !== severityFilter) return false;
+      if (serviceFilter === "all") return true;
+      if (serviceFilter === "frontend") {
+        return d.serviceType === "frontend" || d.source === "browser" || (!d.serviceType && d.category !== "database" && d.category !== "migration" && d.category !== "api" && d.category !== "dependency");
+      }
+      if (serviceFilter === "backend") {
+        return d.serviceType === "backend" || d.source === "backend" || d.serviceType === "proxy";
+      }
+      if (serviceFilter === "api") {
+        return d.category === "api" || d.category === "auth" || d.category === "proxy";
+      }
+      if (serviceFilter === "database") {
+        return d.serviceType === "database" || d.category === "database" || d.category === "migration";
+      }
+      if (serviceFilter === "dependency") {
+        return d.serviceType === "dependency" || d.category === "dependency";
+      }
+      return true;
+    });
+  }, [diagnostics, severityFilter, serviceFilter]);
 
   const handleCopy = async (diag: RuntimeDiagnostic) => {
     const loc = diag.filePath
@@ -115,7 +135,7 @@ export function DiagnosticsConsolePanel({
           </div>
 
           {tab === "diagnostics" && (
-            <div className="flex items-center gap-1 border-l border-slate-800 pl-2">
+            <div className="flex flex-wrap items-center gap-1 border-l border-slate-800 pl-2">
               {(["all", "error", "warning", "info"] as const).map((level) => (
                 <button
                   key={level}
@@ -131,6 +151,22 @@ export function DiagnosticsConsolePanel({
                   {level}
                   {level === "error" && errorCount > 0 ? " (" + errorCount + ")" : ""}
                   {level === "warning" && warningCount > 0 ? " (" + warningCount + ")" : ""}
+                </button>
+              ))}
+              <span className="mx-1 text-slate-700">|</span>
+              {(["all", "frontend", "backend", "api", "database", "dependency"] as const).map((svc) => (
+                <button
+                  key={svc}
+                  type="button"
+                  onClick={() => setServiceFilter(svc)}
+                  className={
+                    "rounded px-1.5 py-0.5 text-[10px] capitalize transition " +
+                    (serviceFilter === svc
+                      ? "bg-emerald-600/25 text-emerald-200"
+                      : "text-slate-400 hover:text-slate-200")
+                  }
+                >
+                  {svc === "all" ? "All Services" : svc}
                 </button>
               ))}
             </div>

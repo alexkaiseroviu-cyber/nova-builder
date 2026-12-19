@@ -1,0 +1,260 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import type { CreateProjectInput, Project } from "../core/projects/models";
+import { type AppSettings, DEFAULT_APP_SETTINGS } from "../core/settings/models";
+import {
+  AppContext,
+  type AppContextValue,
+  type AppServices,
+  type AppView,
+  createAppServices,
+} from "./appServices";
+
+interface AppProviderProps {
+  children: ReactNode;
+  services?: AppServices;
+}
+
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return "An unexpected error occurred.";
+}
+
+export function AppProvider({ children, services }: AppProviderProps) {
+  const resolvedServices = useMemo(
+    () => services ?? createAppServices(),
+    [services]
+  );
+
+  const [view, setView] = useState<AppView>("dashboard");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  );
+
+  const refreshProjects = useCallback(async () => {
+    setError(null);
+    try {
+      const list = await resolvedServices.projectService.listProjects();
+      setProjects(list);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }, [resolvedServices]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function bootstrap() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const [loadedProjects, loadedSettings] = await Promise.all([
+          resolvedServices.projectService.listProjects(),
+          resolvedServices.settingsService.loadSettings(),
+        ]);
+        if (!cancelled) {
+          setProjects(loadedProjects);
+          setSettings(loadedSettings);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+    void bootstrap();
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedServices]);
+
+  const syncUpdatedProject = useCallback((updated: Project) => {
+    setProjects((prev) => {
+      const exists = prev.some((p) => p.id === updated.id);
+      const next = exists
+        ? prev.map((p) => (p.id === updated.id ? updated : p))
+        : [updated, ...prev];
+      return [...next].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    });
+  }, []);
+
+  const openProject = useCallback(
+    async (projectId: string) => {
+      setError(null);
+      try {
+        const loaded = await resolvedServices.projectService.getProject(projectId);
+        if (!loaded) {
+          setError(`Project "${projectId}" could not be found.`);
+          return;
+        }
+        syncUpdatedProject(loaded);
+        setActiveProjectId(loaded.id);
+        setView("workspace");
+      } catch (err) {
+        setError(getErrorMessage(err));
+      }
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const createProject = useCallback(
+    async (input: CreateProjectInput): Promise<Project> => {
+      setError(null);
+      const created = await resolvedServices.projectService.createProject(input);
+      syncUpdatedProject(created);
+      return created;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const renameProject = useCallback(
+    async (projectId: string, name: string): Promise<Project> => {
+      setError(null);
+      const updated = await resolvedServices.projectService.renameProject(
+        projectId,
+        name
+      );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const deleteProject = useCallback(
+    async (projectId: string): Promise<void> => {
+      setError(null);
+      await resolvedServices.projectService.deleteProject(projectId);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setActiveProjectId((current) => {
+        if (current === projectId) {
+          setView("dashboard");
+          return null;
+        }
+        return current;
+      });
+    },
+    [resolvedServices]
+  );
+
+  const createFile = useCallback(
+    async (projectId: string, path: string, content = ""): Promise<Project> => {
+      setError(null);
+      const updated = await resolvedServices.projectService.createFile(
+        projectId,
+        path,
+        content
+      );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const updateFile = useCallback(
+    async (projectId: string, path: string, content: string): Promise<Project> => {
+      setError(null);
+      const updated = await resolvedServices.projectService.updateFile(
+        projectId,
+        path,
+        content
+      );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const renameFile = useCallback(
+    async (projectId: string, oldPath: string, newPath: string): Promise<Project> => {
+      setError(null);
+      const updated = await resolvedServices.projectService.renameFile(
+        projectId,
+        oldPath,
+        newPath
+      );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const deleteFile = useCallback(
+    async (projectId: string, path: string): Promise<Project> => {
+      setError(null);
+      const updated = await resolvedServices.projectService.deleteFile(
+        projectId,
+        path
+      );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const exportProjectJSON = useCallback(
+    async (projectId: string): Promise<string> => {
+      return resolvedServices.projectService.exportProjectJSON(projectId);
+    },
+    [resolvedServices]
+  );
+
+  const saveSettings = useCallback(
+    async (partial: Partial<Omit<AppSettings, "updatedAt">>) => {
+      setError(null);
+      const updated = await resolvedServices.settingsService.saveSettings(partial);
+      setSettings(updated);
+      return updated;
+    },
+    [resolvedServices]
+  );
+
+  const resetSettings = useCallback(async () => {
+    setError(null);
+    const updated = await resolvedServices.settingsService.resetSettings();
+    setSettings(updated);
+    return updated;
+  }, [resolvedServices]);
+
+  const value: AppContextValue = {
+    view,
+    setView,
+    projects,
+    activeProject,
+    settings,
+    backendInfo: resolvedServices.storage.backendInfo,
+    aiRegistry: resolvedServices.aiRegistry,
+    deploymentRegistry: resolvedServices.deploymentRegistry,
+    isLoading,
+    error,
+    clearError: () => setError(null),
+    refreshProjects,
+    openProject,
+    createProject,
+    renameProject,
+    deleteProject,
+    createFile,
+    updateFile,
+    renameFile,
+    deleteFile,
+    exportProjectJSON,
+    saveSettings,
+    resetSettings,
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}

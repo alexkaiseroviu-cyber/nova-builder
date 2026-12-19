@@ -7,45 +7,156 @@ import {
   type AIProviderConfig,
   type AIProviderKind,
   type AIProviderStatus,
-  ProviderNotImplementedError,
+  NovaProviderError,
 } from "./contracts";
 import { AIProviderRegistry } from "./registry";
 
-interface ContractProviderDescriptor {
+export interface BuiltinProviderDescriptor {
   id: string;
   name: string;
   kind: AIProviderKind;
   defaultModels: readonly string[];
+  defaultBaseUrl?: string;
+  credentialEnvVar?: string;
   capabilities: AIProviderCapabilities;
-  plannedPhase: string;
-  statusSummary: string;
 }
 
-class ContractOnlyAIProviderAdapter implements AIProviderAdapter {
+export const BUILTIN_AI_PROVIDER_DESCRIPTORS: readonly BuiltinProviderDescriptor[] =
+  [
+    {
+      id: "openai",
+      name: "OpenAI",
+      kind: "openai",
+      defaultModels: ["gpt-4.1", "gpt-4.1-mini", "gpt-4o-mini", "o4-mini"],
+      defaultBaseUrl: "https://api.openai.com/v1",
+      credentialEnvVar: "OPENAI_API_KEY",
+      capabilities: {
+        streaming: true,
+        toolCalling: true,
+        structuredOutput: true,
+        vision: true,
+        localExecution: false,
+        requiresApiKey: true,
+        supportsCustomEndpoint: true,
+        supportsModelDiscovery: true,
+        maxContextTokens: 128_000,
+        notes:
+          "Requires OPENAI_API_KEY in the local Node gateway environment. Subject to OpenAI usage billing and rate limits.",
+      },
+    },
+    {
+      id: "anthropic",
+      name: "Anthropic",
+      kind: "anthropic",
+      defaultModels: [
+        "claude-sonnet-4-5",
+        "claude-haiku-4-5",
+        "claude-3-7-sonnet-latest",
+      ],
+      defaultBaseUrl: "https://api.anthropic.com",
+      credentialEnvVar: "ANTHROPIC_API_KEY",
+      capabilities: {
+        streaming: true,
+        toolCalling: true,
+        structuredOutput: true,
+        vision: true,
+        localExecution: false,
+        requiresApiKey: true,
+        supportsCustomEndpoint: true,
+        supportsModelDiscovery: false,
+        maxContextTokens: 200_000,
+        notes:
+          "Requires ANTHROPIC_API_KEY in the local Node gateway environment. Subject to Anthropic usage billing and rate limits.",
+      },
+    },
+    {
+      id: "gemini",
+      name: "Google Gemini",
+      kind: "gemini",
+      defaultModels: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+      defaultBaseUrl: "https://generativelanguage.googleapis.com",
+      credentialEnvVar: "GEMINI_API_KEY",
+      capabilities: {
+        streaming: true,
+        toolCalling: true,
+        structuredOutput: true,
+        vision: true,
+        localExecution: false,
+        requiresApiKey: true,
+        supportsCustomEndpoint: true,
+        supportsModelDiscovery: true,
+        maxContextTokens: 1_000_000,
+        notes:
+          "Requires GEMINI_API_KEY in the local Node gateway environment. Key is sent via x-goog-api-key header, never in URLs.",
+      },
+    },
+    {
+      id: "ollama",
+      name: "Ollama / Local Inference",
+      kind: "ollama",
+      defaultModels: ["qwen2.5-coder:7b", "llama3.2:latest", "deepseek-coder-v2"],
+      defaultBaseUrl: "http://127.0.0.1:11434",
+      capabilities: {
+        streaming: true,
+        toolCalling: true,
+        structuredOutput: true,
+        vision: false,
+        localExecution: true,
+        requiresApiKey: false,
+        supportsCustomEndpoint: true,
+        supportsModelDiscovery: true,
+        notes:
+          "Connects to a local Ollama-compatible server (optional). Local inference still incurs hardware, RAM/VRAM, and energy costs.",
+      },
+    },
+    {
+      id: "generic-http",
+      name: "Generic HTTP Provider",
+      kind: "generic-http",
+      defaultModels: ["custom-model"],
+      defaultBaseUrl: "",
+      credentialEnvVar: "GENERIC_AI_API_KEY",
+      capabilities: {
+        streaming: true,
+        toolCalling: false,
+        structuredOutput: false,
+        vision: false,
+        localExecution: false,
+        requiresApiKey: false,
+        supportsCustomEndpoint: true,
+        supportsModelDiscovery: false,
+        notes:
+          "Configurable HTTPS inference endpoint with SSRF protection, private-network blocking, custom request/response mapping, and optional env-based auth.",
+      },
+    },
+  ];
+
+class BrowserProxyDescriptorAdapter implements AIProviderAdapter {
   public readonly id: string;
   public readonly name: string;
   public readonly kind: AIProviderKind;
   public readonly defaultModels: readonly string[];
+  public readonly defaultBaseUrl?: string;
+  public readonly credentialEnvVar?: string;
   public readonly capabilities: AIProviderCapabilities;
-  private readonly plannedPhase: string;
-  private readonly statusSummary: string;
 
-  constructor(descriptor: ContractProviderDescriptor) {
+  constructor(descriptor: BuiltinProviderDescriptor) {
     this.id = descriptor.id;
     this.name = descriptor.name;
     this.kind = descriptor.kind;
     this.defaultModels = descriptor.defaultModels;
+    this.defaultBaseUrl = descriptor.defaultBaseUrl;
+    this.credentialEnvVar = descriptor.credentialEnvVar;
     this.capabilities = descriptor.capabilities;
-    this.plannedPhase = descriptor.plannedPhase;
-    this.statusSummary = descriptor.statusSummary;
   }
 
   public getStatus(): AIProviderStatus {
     return {
       providerId: this.id,
-      availability: "contract-only",
-      plannedPhase: this.plannedPhase,
-      summary: this.statusSummary,
+      availability: "gateway-offline",
+      credentialConfigured: false,
+      credentialEnvVar: this.credentialEnvVar,
+      summary: "Start the local AI gateway (npm run dev:gateway) to inspect live status",
     };
   }
 
@@ -56,123 +167,30 @@ class ContractOnlyAIProviderAdapter implements AIProviderAdapter {
     return {
       ok: false,
       providerId: this.id,
-      availability: "contract-only",
-      message: `${this.name} is registered as a typed contract only. Connection testing arrives in ${this.plannedPhase}.`,
+      availability: "gateway-offline",
+      message: "Local AI gateway is not connected. Run npm run dev:gateway.",
       checkedAt: new Date().toISOString(),
     };
   }
 
   public async generate(
-    request: AICompletionRequest,
-    config: AIProviderConfig
+    request: AICompletionRequest
   ): Promise<AICompletionResponse> {
     void request;
-    void config;
-    throw new ProviderNotImplementedError(this.id, this.plannedPhase);
+    throw new NovaProviderError({
+      category: "provider_unavailable",
+      providerId: this.id,
+      retryable: true,
+      message:
+        "AI generation requires the local Node gateway. Start it with npm run dev:gateway.",
+    });
   }
 }
-
-export const BUILTIN_AI_PROVIDER_DESCRIPTORS: readonly ContractProviderDescriptor[] =
-  [
-    {
-      id: "openai",
-      name: "OpenAI",
-      kind: "openai",
-      defaultModels: ["gpt-4.1", "gpt-4.1-mini", "o4-mini"],
-      plannedPhase: "Phase 2",
-      statusSummary: "Contract registered · Live adapter planned for Phase 2",
-      capabilities: {
-        streaming: true,
-        toolCalling: true,
-        structuredOutput: true,
-        vision: true,
-        localExecution: false,
-        requiresApiKey: true,
-        maxContextTokens: 128_000,
-        notes:
-          "Requires a user-supplied OpenAI API key; subject to provider billing and rate limits.",
-      },
-    },
-    {
-      id: "anthropic",
-      name: "Anthropic",
-      kind: "anthropic",
-      defaultModels: ["claude-sonnet-4-5", "claude-haiku-4-5"],
-      plannedPhase: "Phase 2",
-      statusSummary: "Contract registered · Live adapter planned for Phase 2",
-      capabilities: {
-        streaming: true,
-        toolCalling: true,
-        structuredOutput: true,
-        vision: true,
-        localExecution: false,
-        requiresApiKey: true,
-        maxContextTokens: 200_000,
-        notes:
-          "Requires a user-supplied Anthropic API key; subject to provider billing and rate limits.",
-      },
-    },
-    {
-      id: "google-gemini",
-      name: "Google Gemini",
-      kind: "google-gemini",
-      defaultModels: ["gemini-2.5-pro", "gemini-2.5-flash"],
-      plannedPhase: "Phase 2",
-      statusSummary: "Contract registered · Live adapter planned for Phase 2",
-      capabilities: {
-        streaming: true,
-        toolCalling: true,
-        structuredOutput: true,
-        vision: true,
-        localExecution: false,
-        requiresApiKey: true,
-        maxContextTokens: 1_000_000,
-        notes:
-          "Requires a user-supplied Google AI API key; subject to provider quotas and billing.",
-      },
-    },
-    {
-      id: "ollama-local",
-      name: "Ollama / Local Inference",
-      kind: "ollama-local",
-      defaultModels: ["qwen2.5-coder:14b", "llama3.3:latest", "deepseek-coder-v2"],
-      plannedPhase: "Phase 2",
-      statusSummary: "Contract registered · Local server adapter planned for Phase 2",
-      capabilities: {
-        streaming: true,
-        toolCalling: true,
-        structuredOutput: true,
-        vision: false,
-        localExecution: true,
-        requiresApiKey: false,
-        notes:
-          "Runs on user-managed hardware via Ollama or compatible local servers. Local inference still incurs hardware, memory, and energy costs.",
-      },
-    },
-    {
-      id: "generic-http",
-      name: "Generic OpenAI-Compatible HTTP",
-      kind: "generic-http",
-      defaultModels: ["custom-model"],
-      plannedPhase: "Phase 2",
-      statusSummary: "Contract registered · Generic adapter planned for Phase 2",
-      capabilities: {
-        streaming: true,
-        toolCalling: false,
-        structuredOutput: false,
-        vision: false,
-        localExecution: false,
-        requiresApiKey: true,
-        notes:
-          "Connects to self-hosted or third-party inference gateways implementing standard chat completion endpoints.",
-      },
-    },
-  ];
 
 export function createDefaultAIProviderRegistry(): AIProviderRegistry {
   const registry = new AIProviderRegistry();
   for (const descriptor of BUILTIN_AI_PROVIDER_DESCRIPTORS) {
-    registry.register(new ContractOnlyAIProviderAdapter(descriptor));
+    registry.register(new BrowserProxyDescriptorAdapter(descriptor));
   }
   return registry;
 }

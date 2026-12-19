@@ -49,6 +49,8 @@ export class AIProviderRegistry {
       name: adapter.name,
       kind: adapter.kind,
       defaultModels: adapter.defaultModels,
+      defaultBaseUrl: adapter.defaultBaseUrl,
+      credentialEnvVar: adapter.credentialEnvVar,
       capabilities: adapter.capabilities,
       status: adapter.getStatus(configsByProvider?.[adapter.id]),
     }));

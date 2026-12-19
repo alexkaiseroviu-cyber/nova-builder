@@ -1,0 +1,68 @@
+import { createContext, useContext } from "react";
+import { createDefaultAIProviderRegistry } from "../core/ai/builtinDescriptors";
+import type { AIProviderRegistry } from "../core/ai/registry";
+import { createDefaultDeploymentConnectorRegistry } from "../core/deployment/builtinDescriptors";
+import type { DeploymentConnectorRegistry } from "../core/deployment/registry";
+import type { CreateProjectInput, Project } from "../core/projects/models";
+import { ProjectService } from "../core/projects/projectService";
+import type { AppSettings } from "../core/settings/models";
+import { SettingsService } from "../core/settings/settingsService";
+import { createDefaultStorage } from "../core/storage/createStorage";
+import type { NovaStorageAdapter, StorageBackendInfo } from "../core/storage/storageAdapter";
+
+export type AppView = "dashboard" | "workspace" | "settings";
+
+export interface AppServices {
+  storage: NovaStorageAdapter;
+  projectService: ProjectService;
+  settingsService: SettingsService;
+  aiRegistry: AIProviderRegistry;
+  deploymentRegistry: DeploymentConnectorRegistry;
+}
+
+export interface AppContextValue {
+  view: AppView;
+  setView: (view: AppView) => void;
+  projects: Project[];
+  activeProject: Project | null;
+  settings: AppSettings;
+  backendInfo: StorageBackendInfo;
+  aiRegistry: AIProviderRegistry;
+  deploymentRegistry: DeploymentConnectorRegistry;
+  isLoading: boolean;
+  error: string | null;
+  clearError: () => void;
+  refreshProjects: () => Promise<void>;
+  openProject: (projectId: string) => Promise<void>;
+  createProject: (input: CreateProjectInput) => Promise<Project>;
+  renameProject: (projectId: string, name: string) => Promise<Project>;
+  deleteProject: (projectId: string) => Promise<void>;
+  createFile: (projectId: string, path: string, content?: string) => Promise<Project>;
+  updateFile: (projectId: string, path: string, content: string) => Promise<Project>;
+  renameFile: (projectId: string, oldPath: string, newPath: string) => Promise<Project>;
+  deleteFile: (projectId: string, path: string) => Promise<Project>;
+  exportProjectJSON: (projectId: string) => Promise<string>;
+  saveSettings: (partial: Partial<Omit<AppSettings, "updatedAt">>) => Promise<AppSettings>;
+  resetSettings: () => Promise<AppSettings>;
+}
+
+export const AppContext = createContext<AppContextValue | null>(null);
+
+export function createAppServices(storage?: NovaStorageAdapter): AppServices {
+  const resolvedStorage = storage ?? createDefaultStorage();
+  return {
+    storage: resolvedStorage,
+    projectService: new ProjectService(resolvedStorage),
+    settingsService: new SettingsService(resolvedStorage),
+    aiRegistry: createDefaultAIProviderRegistry(),
+    deploymentRegistry: createDefaultDeploymentConnectorRegistry(),
+  };
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error("useApp must be used within an AppProvider.");
+  }
+  return ctx;
+}

@@ -3,6 +3,7 @@ import type {
   RuntimeDiagnosticCategory,
   RuntimeDiagnosticSeverity,
   RuntimeDiagnosticSource,
+  RuntimeServiceType,
 } from "./contracts.js";
 
 export const MAX_RUNTIME_DIAGNOSTICS = 200;
@@ -14,15 +15,27 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /AIza[0-9A-Za-z_-]{20,}/g,
   /nvapi-[A-Za-z0-9_-]{16,}/g,
   /ghp_[A-Za-z0-9]{20,}/g,
-  /(Bearer\s+)[A-Za-z0-9._-]{16,}/gi,
+  /(Bearer\s+)[A-Za-z0-9._-]{12,}/gi,
+  /(password["']?\s*[:=]\s*["']?)[^"',\s}]+/gi,
+  /(session[_-]?secret["']?\s*[:=]\s*["']?)[^"',\s}]+/gi,
+  /(nova_session=)[^;\s]+/gi,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
 ];
 
-export function redactRuntimeText(text: string): string {
+export function redactRuntimeText(
+  text: string,
+  extraSecrets: readonly string[] = []
+): string {
   let out = text;
   for (const pattern of SECRET_PATTERNS) {
     out = out.replace(pattern, (_match, prefix?: string) =>
       prefix ? `${prefix}[REDACTED]` : "[REDACTED]"
     );
+  }
+  for (const secret of extraSecrets) {
+    if (secret && secret.length >= 6) {
+      out = out.split(secret).join("[REDACTED]");
+    }
   }
   return out;
 }
@@ -41,7 +54,6 @@ export function normalizeWorkspacePath(
   }
   cleaned = cleaned.replace(/^https?:\/\/[^/]+\//i, "");
   cleaned = cleaned.replace(/^\/+/, "");
-  // Strip query strings like ?t=12345
   const qIdx = cleaned.indexOf("?");
   if (qIdx !== -1) cleaned = cleaned.slice(0, qIdx);
   if (!cleaned || cleaned.includes("..") || cleaned.startsWith("__nova_")) {
@@ -58,9 +70,8 @@ export function extractLocationFromText(
   text: string,
   workspaceRoot?: string
 ): { filePath?: string; line?: number; column?: number } {
-  // Pattern 1: esbuild / tsc style: src/App.tsx:12:5: ERROR: ...
   const colonMatch = text.match(
-    /([A-Za-z0-9_./-]+\.(?:tsx|ts|jsx|js|mjs|css|html|json)):(\d+)(?::(\d+))?/
+    /([A-Za-z0-9_./-]+\.(?:tsx|ts|jsx|js|mjs|css|html|json|sql)):(\d+)(?::(\d+))?/
   );
   if (colonMatch?.[1] && colonMatch[2]) {
     const filePath = normalizeWorkspacePath(colonMatch[1], workspaceRoot);
@@ -85,16 +96,25 @@ export function createRuntimeDiagnostic(input: {
   message: string;
   projectId: string;
   runtimeId: string | null;
+  serviceType?: RuntimeServiceType;
   filePath?: string;
   line?: number;
   column?: number;
+  method?: string;
+  route?: string;
+  errorCode?: string;
+  correlationId?: string;
   stack?: string;
   source: RuntimeDiagnosticSource;
   workspaceRoot?: string;
+  extraSecrets?: readonly string[];
 }): RuntimeDiagnostic {
-  const safeMessage = redactRuntimeText(input.message).slice(0, 4000);
+  const safeMessage = redactRuntimeText(
+    input.message,
+    input.extraSecrets
+  ).slice(0, 4000);
   const safeStack = input.stack
-    ? redactRuntimeText(input.stack).slice(0, 8000)
+    ? redactRuntimeText(input.stack, input.extraSecrets).slice(0, 8000)
     : undefined;
 
   let filePath = normalizeWorkspacePath(input.filePath, input.workspaceRoot);
@@ -121,9 +141,14 @@ export function createRuntimeDiagnostic(input: {
     message: safeMessage,
     projectId: input.projectId,
     runtimeId: input.runtimeId,
+    ...(input.serviceType ? { serviceType: input.serviceType } : {}),
     ...(filePath ? { filePath } : {}),
     ...(line ? { line } : {}),
     ...(column ? { column } : {}),
+    ...(input.method ? { method: input.method } : {}),
+    ...(input.route ? { route: input.route } : {}),
+    ...(input.errorCode ? { errorCode: input.errorCode } : {}),
+    ...(input.correlationId ? { correlationId: input.correlationId } : {}),
     ...(safeStack ? { stack: safeStack } : {}),
     source: input.source,
   };
@@ -141,8 +166,8 @@ export function appendBounded<T>(
 }
 
 /**
- * Constructs a structured AI repair prompt from selected runtime diagnostics,
- * ready to be passed directly into Phase 3's GenerationOrchestrator.
+ * Constructs a structured, secret-safe AI repair prompt from selected full-stack
+ * runtime diagnostics, ready to be passed directly into Phase 3's GenerationOrchestrator.
  */
 export function buildAIRepairPrompt(
   diagnostics: readonly RuntimeDiagnostic[],
@@ -150,8 +175,9 @@ export function buildAIRepairPrompt(
 ): string {
   const relevant = diagnostics.slice(0, 10);
   const lines: string[] = [
-    "Fix the following runtime/build diagnostics reported while running this project in NOVA BUILDER's local runtime.",
-    "Propose a minimal, targeted file-change plan that resolves the root cause without breaking existing functionality.",
+    "Fix the following runtime/build/database diagnostics reported while running this project in NOVA BUILDER's local runtime.",
+    "Propose a minimal, targeted file-change plan across frontend, backend, shared types, or database migrations that resolves the root cause without breaking existing functionality.",
+    "Never hardcode secrets or bypass authentication/validation checks.",
     "",
     "Runtime Diagnostics:",
   ];
@@ -160,11 +186,20 @@ export function buildAIRepairPrompt(
     const loc = diag.filePath
       ? ` (${diag.filePath}${diag.line ? `:${diag.line}` : ""}${diag.column ? `:${diag.column}` : ""})`
       : "";
+    const svc = diag.serviceType ? ` / ${diag.serviceType}` : "";
+    const httpInfo =
+      diag.method || diag.route
+        ? ` [${diag.method ?? "REQ"} ${diag.route ?? ""}]`
+        : "";
+    const errCode = diag.errorCode ? ` code=${diag.errorCode}` : "";
     lines.push(
-      `${idx + 1}. [${diag.severity.toUpperCase()} / ${diag.category}]${loc}: ${diag.message}`
+      `${idx + 1}. [${diag.severity.toUpperCase()} / ${diag.category}${svc}]${loc}${httpInfo}${errCode}: ${redactRuntimeText(diag.message)}`
     );
     if (diag.stack) {
-      const stackExcerpt = diag.stack.split("\n").slice(0, 5).join("\n");
+      const stackExcerpt = redactRuntimeText(diag.stack)
+        .split("\n")
+        .slice(0, 5)
+        .join("\n");
       lines.push(`   Stack: ${stackExcerpt}`);
     }
   }

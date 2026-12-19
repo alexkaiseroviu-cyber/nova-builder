@@ -45,7 +45,7 @@ describe("Project models & validation", () => {
   });
 
   it("provides starter templates with real files", () => {
-    expect(PROJECT_TEMPLATES.length).toBe(3);
+    expect(PROJECT_TEMPLATES.length).toBe(4);
     const reactTemplate = getProjectTemplate("react-web");
     const files = reactTemplate.createStarterFiles(
       "Starter App",

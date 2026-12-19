@@ -39,9 +39,10 @@ interface LivePreviewPanelProps {
   isBusy: boolean;
   errorDiagnostics: RuntimeDiagnostic[];
   onViewportChange: (viewport: PreviewViewport) => void;
-  onStart: () => void;
+  onStart: (mode?: "frontend" | "backend" | "fullstack") => void;
   onStop: () => void;
   onRestart: () => void;
+  onRestartService?: (service: "frontend" | "backend") => void;
   onBrowserDiagnostic: (payload: BrowserDiagnosticPayload) => void;
   onFixWithAI?: (diagnostics: RuntimeDiagnostic[]) => void;
 }
@@ -57,6 +58,7 @@ export function LivePreviewPanel({
   onStart,
   onStop,
   onRestart,
+  onRestartService,
   onBrowserDiagnostic,
   onFixWithAI,
 }: LivePreviewPanelProps) {
@@ -139,11 +141,80 @@ export function LivePreviewPanel({
       className="flex h-full min-h-0 flex-1 flex-col bg-slate-950"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2">
+        {(compatibility.hasBackend || status.backend || status.database) && (
+          <div className="flex w-full flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 pb-1.5 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {compatibility.hasFrontend && (
+                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                  FE: <strong>{status.frontend?.state ?? status.state}</strong>
+                </span>
+              )}
+              {compatibility.hasBackend && (
+                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                  BE: <strong>{status.backend?.state ?? (status.state === "running" ? "running" : "idle")}</strong>
+                  {status.backend?.port ? ` :${status.backend.port}` : ""}
+                </span>
+              )}
+              {status.apiBasePath && (
+                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-emerald-300">
+                  proxy {status.apiBasePath}
+                </span>
+              )}
+              {status.database && (
+                <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-indigo-300">
+                  SQLite: {status.database.tableCount}t
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              {!isRunning && !isStarting && compatibility.hasBackend && compatibility.hasFrontend && (
+                <button
+                  type="button"
+                  disabled={!gatewayReachable || isBusy}
+                  onClick={() => onStart("fullstack")}
+                  className="rounded bg-indigo-600/90 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  Run Full Stack
+                </button>
+              )}
+              {!isRunning && !isStarting && compatibility.hasBackend && (
+                <button
+                  type="button"
+                  disabled={!gatewayReachable || isBusy}
+                  onClick={() => onStart("backend")}
+                  className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                >
+                  Run Backend
+                </button>
+              )}
+              {isRunning && status.backend && onRestartService && (
+                <button
+                  type="button"
+                  disabled={!gatewayReachable || isBusy}
+                  onClick={() => onRestartService("backend")}
+                  className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                >
+                  Restart BE
+                </button>
+              )}
+              {isRunning && status.frontend && onRestartService && (
+                <button
+                  type="button"
+                  disabled={!gatewayReachable || isBusy}
+                  onClick={() => onRestartService("frontend")}
+                  className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                >
+                  Restart FE
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-1.5">
           {!isRunning && !isStarting ? (
             <button
               type="button"
-              onClick={onStart}
+              onClick={() => onStart()}
               disabled={isBusy || !gatewayReachable || !compatibility.supported}
               className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -289,7 +360,7 @@ export function LivePreviewPanel({
             <div className="mt-4 flex items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={onStart}
+                onClick={() => onStart()}
                 className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
               >
                 <RotateCw className="h-3.5 w-3.5" />
@@ -352,7 +423,7 @@ export function LivePreviewPanel({
             )}
             <button
               type="button"
-              onClick={onStart}
+              onClick={() => onStart()}
               disabled={isBusy}
               className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-emerald-500 disabled:opacity-50"
             >

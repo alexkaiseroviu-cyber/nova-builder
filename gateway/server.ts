@@ -503,6 +503,184 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         return;
       }
 
+      // ---- Phase 6 Full-Stack Backend, Database, Dependency & API Endpoints ----
+
+      if (req.method === "POST" && pathname === "/api/runtime/restart-service") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const service =
+          body.service === "frontend" || body.service === "backend"
+            ? body.service
+            : null;
+        if (!service) {
+          sendJson(res, 400, { error: 'service must be "frontend" or "backend".' });
+          return;
+        }
+        const files = parseRuntimeFiles(body.files);
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        const payload = await runtimeManager.restartService(
+          projectId,
+          service,
+          files,
+          body.config,
+          controller.signal
+        );
+        sendJson(res, 200, payload);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/database/inspect") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        sendJson(res, 200, runtimeManager.inspectDatabase(projectId, files));
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/database/migrations/preview") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        sendJson(res, 200, runtimeManager.previewMigrations(projectId, files));
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/database/migrations/apply") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        const confirmDestructive = body.confirmDestructive === true;
+        try {
+          const result = runtimeManager.applyMigrations(projectId, files, {
+            confirmDestructive,
+          });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, 400, {
+            error: err instanceof Error ? err.message : "Migration failed.",
+          });
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/database/sample") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        const tableName =
+          typeof body.tableName === "string" ? body.tableName : "";
+        const limit = typeof body.limit === "number" ? body.limit : 25;
+        try {
+          sendJson(
+            res,
+            200,
+            runtimeManager.getTableSample(projectId, files, tableName, limit)
+          );
+        } catch (err) {
+          sendJson(res, 400, {
+            error: err instanceof Error ? err.message : "Failed to query sample rows.",
+          });
+        }
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/dependencies/plan") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        sendJson(res, 200, runtimeManager.planDependencies(projectId, files));
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/dependencies/install") {
+        const body = await readJsonBody(
+          req,
+          Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
+        );
+        const projectId = requireProjectId(body.projectId);
+        const files = parseRuntimeFiles(body.files ?? []);
+        const approved = body.approved === true;
+        const packages = Array.isArray(body.packages)
+          ? body.packages.filter(
+              (p): p is { name: string; version: string } =>
+                typeof p === "object" &&
+                p !== null &&
+                typeof (p as Record<string, unknown>).name === "string" &&
+                typeof (p as Record<string, unknown>).version === "string"
+            )
+          : undefined;
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+        const result = await runtimeManager.installDependencies(projectId, files, {
+          approved,
+          packages,
+          signal: controller.signal,
+        });
+        sendJson(res, result.state === "succeeded" ? 200 : 400, result);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/runtime/api-test") {
+        const body = await readJsonBody(req, maxBodyBytes, {
+          allowPreviewTokenField: true,
+        });
+        const projectId = requireProjectId(body.projectId);
+        const method =
+          body.method === "GET" ||
+          body.method === "POST" ||
+          body.method === "PUT" ||
+          body.method === "PATCH" ||
+          body.method === "DELETE"
+            ? body.method
+            : "GET";
+        const apiPath = typeof body.path === "string" ? body.path : "/api/health";
+        const headers =
+          body.headers && typeof body.headers === "object" && !Array.isArray(body.headers)
+            ? (body.headers as Record<string, string>)
+            : undefined;
+        const rawBody = typeof body.body === "string" ? body.body : undefined;
+        const viaProxy = body.viaProxy !== false;
+        try {
+          const result = await runtimeManager.testApiEndpoint({
+            projectId,
+            method,
+            path: apiPath,
+            headers,
+            body: rawBody,
+            viaProxy,
+          });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, 400, {
+            error: err instanceof Error ? err.message : "API test failed.",
+          });
+        }
+        return;
+      }
+
       if (req.method === "DELETE" && pathname === "/api/runtime/project") {
         const projectId = requireProjectId(url.searchParams.get("projectId"));
         await runtimeManager.cleanupProject(projectId);

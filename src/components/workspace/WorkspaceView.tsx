@@ -1,3 +1,6 @@
+import { ApiExplorerPanel } from "./ApiExplorerPanel";
+import { DatabaseSchemaPanel } from "./DatabaseSchemaPanel";
+import { EnvAndDepsPanel } from "./EnvAndDepsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -8,6 +11,9 @@ import {
   Play,
   RotateCw,
   Search,
+  Database,
+  Server,
+  Sliders,
   Sparkles,
   Square,
   Terminal,
@@ -51,7 +57,7 @@ import {
 import { SearchPanel } from "./SearchPanel";
 
 type SidebarTab = "files" | "search";
-type RightPanelMode = "ai" | "preview";
+type RightPanelMode = "ai" | "preview" | "api" | "database" | "env";
 
 export function WorkspaceView() {
   const {
@@ -105,6 +111,7 @@ export function WorkspaceView() {
   const [runtimeLogs, setRuntimeLogs] = useState<RuntimeLogEntry[]>([]);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<RuntimeDiagnostic[]>([]);
   const [isRuntimeBusy, setIsRuntimeBusy] = useState(false);
+  const [projectEnvVars, setProjectEnvVars] = useState<Record<string, string>>({});
   const [repairPrompt, setRepairPrompt] = useState<{ id: number; prompt: string } | null>(null);
 
   // Reset workspace tabs/buffers when switching projects
@@ -339,14 +346,18 @@ export function WorkspaceView() {
     [gatewayHealth.online, runtimeClient, runtimeStatus.state]
   );
 
-  const handleStartRuntime = useCallback(async () => {
+  const handleStartRuntime = useCallback(async (mode?: "frontend" | "backend" | "fullstack") => {
     if (!activeProject || isRuntimeBusy) return;
     setIsRuntimeBusy(true);
-    setRightPanelMode("preview");
+    setRightPanelMode(mode === "backend" ? "api" : "preview");
     try {
       const payload = await runtimeClient.start(
         activeProject.id,
-        activeProject.files.map((f) => ({ path: f.path, content: f.content }))
+        activeProject.files.map((f) => ({ path: f.path, content: f.content })),
+        {
+          ...(mode ? { mode } : {}),
+          ...(Object.keys(projectEnvVars).length > 0 ? { envVars: projectEnvVars } : {}),
+        }
       );
       setRuntimeStatus(payload.status);
       setRuntimeLogs(payload.logs);
@@ -369,7 +380,25 @@ export function WorkspaceView() {
     } finally {
       setIsRuntimeBusy(false);
     }
-  }, [activeProject, isRuntimeBusy, runtimeClient]);
+  }, [activeProject, isRuntimeBusy, projectEnvVars, runtimeClient]);
+
+  const handleRestartService = useCallback(async (service: "frontend" | "backend") => {
+    if (!activeProject || isRuntimeBusy) return;
+    setIsRuntimeBusy(true);
+    try {
+      const payload = await runtimeClient.restartService(
+        activeProject.id,
+        service,
+        activeProject.files.map((f) => ({ path: f.path, content: f.content })),
+        Object.keys(projectEnvVars).length > 0 ? { envVars: projectEnvVars } : undefined
+      );
+      setRuntimeStatus(payload.status);
+      setRuntimeLogs(payload.logs);
+      setRuntimeDiagnostics(payload.diagnostics);
+    } finally {
+      setIsRuntimeBusy(false);
+    }
+  }, [activeProject, isRuntimeBusy, projectEnvVars, runtimeClient]);
 
   const handleStopRuntime = useCallback(async () => {
     if (!activeProject || isRuntimeBusy) return;
@@ -391,7 +420,8 @@ export function WorkspaceView() {
     try {
       const payload = await runtimeClient.restart(
         activeProject.id,
-        activeProject.files.map((f) => ({ path: f.path, content: f.content }))
+        activeProject.files.map((f) => ({ path: f.path, content: f.content })),
+        Object.keys(projectEnvVars).length > 0 ? { envVars: projectEnvVars } : undefined
       );
       setRuntimeStatus(payload.status);
       setRuntimeLogs(payload.logs);
@@ -399,7 +429,7 @@ export function WorkspaceView() {
     } finally {
       setIsRuntimeBusy(false);
     }
-  }, [activeProject, isRuntimeBusy, runtimeClient]);
+  }, [activeProject, isRuntimeBusy, projectEnvVars, runtimeClient]);
 
   const handleBrowserDiagnostic = useCallback(
     (payload: BrowserDiagnosticPayload) => {
@@ -752,6 +782,48 @@ export function WorkspaceView() {
               <Eye className="h-3 w-3" />
               Preview
             </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "api"}
+              onClick={() => handleRightPanelModeChange("api")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "api"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Server className="h-3 w-3" />
+              API
+            </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "database"}
+              onClick={() => handleRightPanelModeChange("database")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "database"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Database className="h-3 w-3" />
+              DB
+            </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "env"}
+              onClick={() => handleRightPanelModeChange("env")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "env"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Sliders className="h-3 w-3" />
+              Env
+            </button>
           </div>
 
           <button
@@ -986,7 +1058,7 @@ export function WorkspaceView() {
           )}
         </div>
 
-        {/* Right Pane: AI Builder OR Live Preview */}
+        {/* Right Pane: Live Preview / API Explorer / SQLite DB / Env & Deps / AI Builder */}
         {rightPanelMode === "preview" ? (
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <LivePreviewPanel
@@ -999,11 +1071,53 @@ export function WorkspaceView() {
                 (d) => d.severity === "error"
               )}
               onViewportChange={handleViewportChange}
-              onStart={() => void handleStartRuntime()}
+              onStart={(mode) => void handleStartRuntime(mode)}
               onStop={() => void handleStopRuntime()}
               onRestart={() => void handleRestartRuntime()}
+              onRestartService={(svc) => void handleRestartService(svc)}
               onBrowserDiagnostic={handleBrowserDiagnostic}
               onFixWithAI={handleFixWithAI}
+            />
+          </div>
+        ) : rightPanelMode === "api" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+            <ApiExplorerPanel
+              projectId={activeProject.id}
+              projectName={activeProject.name}
+              files={activeProject.files.map((f) => ({ path: f.path, content: f.content }))}
+              status={runtimeStatus}
+              gatewayReachable={gatewayHealth.online}
+              runtimeClient={runtimeClient}
+              onJumpToFile={openFileInTab}
+              onRequestAiApiGeneration={(prompt) => {
+                setRepairPrompt({ id: Date.now(), prompt });
+                setRightPanelMode("ai");
+              }}
+            />
+          </div>
+        ) : rightPanelMode === "database" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+            <DatabaseSchemaPanel
+              projectId={activeProject.id}
+              files={activeProject.files.map((f) => ({ path: f.path, content: f.content }))}
+              gatewayReachable={gatewayHealth.online}
+              runtimeClient={runtimeClient}
+              onJumpToFile={openFileInTab}
+              onRequestAiSchemaChange={(prompt) => {
+                setRepairPrompt({ id: Date.now(), prompt });
+                setRightPanelMode("ai");
+              }}
+            />
+          </div>
+        ) : rightPanelMode === "env" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+            <EnvAndDepsPanel
+              projectId={activeProject.id}
+              files={activeProject.files.map((f) => ({ path: f.path, content: f.content }))}
+              envVars={projectEnvVars}
+              gatewayReachable={gatewayHealth.online}
+              runtimeClient={runtimeClient}
+              onEnvVarsChange={setProjectEnvVars}
             />
           </div>
         ) : (

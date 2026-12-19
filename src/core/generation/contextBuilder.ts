@@ -1,5 +1,7 @@
 import type { AICompletionMessage } from "../ai/contracts";
+import { isSecretEnvFile } from "../fullstack/envConfig";
 import type { Project, ProjectFile } from "../projects/models";
+import { redactRuntimeText } from "../runtime/diagnostics";
 
 export interface ContextBuildOptions {
   activeFilePath?: string | null;
@@ -17,22 +19,35 @@ export interface BuiltGenerationContext {
 
 const PRIORITY_PATHS = [
   "package.json",
+  ".env.example",
+  "frontend/index.html",
+  "frontend/src/App.tsx",
+  "frontend/src/main.tsx",
+  "backend/src/server.ts",
+  "backend/src/index.ts",
+  "shared/types/index.ts",
+  "database/schema/schema.sql",
+  "database/migrations/001_init.sql",
   "index.html",
   "src/App.tsx",
   "src/main.tsx",
   "src/index.ts",
   "src/server/index.ts",
+  "src/shared/types.ts",
   "README.md",
 ];
 
-const DEFAULT_MAX_TOTAL_CHARS = 24_000;
+const DEFAULT_MAX_TOTAL_CHARS = 28_000;
 const DEFAULT_MAX_FILE_CHARS = 6_000;
-const DEFAULT_MAX_FILES = 12;
+const DEFAULT_MAX_FILES = 14;
 
 function scoreFilePriority(file: ProjectFile, activeFilePath?: string | null): number {
   if (activeFilePath && file.path === activeFilePath) return 0;
   const idx = PRIORITY_PATHS.indexOf(file.path);
   if (idx !== -1) return idx + 1;
+  if (file.path.startsWith("database/migrations/")) return PRIORITY_PATHS.length + 2;
+  if (file.path.startsWith("backend/src/routes/")) return PRIORITY_PATHS.length + 3;
+  if (file.path.startsWith("shared/")) return PRIORITY_PATHS.length + 4;
   return PRIORITY_PATHS.length + 10;
 }
 
@@ -57,9 +72,11 @@ export const GENERATION_SYSTEM_PROMPT = [
   "",
   "Rules:",
   '- Paths must be clean relative paths (no leading "/", no "..", no null bytes).',
+  '- Never create or update secret ".env" files (use ".env.example" for configuration templates).',
   '- Use "create" only for new files that do not exist yet, "update" only for existing files, and "delete" only for existing files.',
   '- Provide complete, valid file contents for "create" and "update" (do not use placeholder ellipses).',
   "- Keep changes minimal, cohesive, and idiomatic for the project's framework.",
+  "- For full-stack projects: keep frontend calls on relative /api/* paths (routed via NOVA's preview proxy), use node:http + node:sqlite + node:crypto (scrypt) for zero-install local reliability, keep SQL migrations idempotent under database/migrations/, and never hardcode secrets.",
 ].join("\n");
 
 export function buildGenerationContext(
@@ -67,12 +84,15 @@ export function buildGenerationContext(
   rawPrompt: string,
   options: ContextBuildOptions = {}
 ): BuiltGenerationContext {
-  const prompt = rawPrompt.trim();
+  const prompt = redactRuntimeText(rawPrompt.trim());
   const maxTotalChars = options.maxTotalChars ?? DEFAULT_MAX_TOTAL_CHARS;
   const maxFileChars = options.maxFileChars ?? DEFAULT_MAX_FILE_CHARS;
   const maxFilesIncluded = options.maxFilesIncluded ?? DEFAULT_MAX_FILES;
 
-  const sortedFiles = [...project.files].sort((a, b) => {
+  // Never include secret .env files in AI prompts
+  const safeFiles = project.files.filter((f) => !isSecretEnvFile(f.path));
+
+  const sortedFiles = [...safeFiles].sort((a, b) => {
     const scoreDiff =
       scoreFilePriority(a, options.activeFilePath) -
       scoreFilePriority(b, options.activeFilePath);
@@ -80,7 +100,7 @@ export function buildGenerationContext(
     return a.path.localeCompare(b.path);
   });
 
-  const fileTreeListing = project.files
+  const fileTreeListing = safeFiles
     .map((f) => `- ${f.path} (${f.language}, ${f.content.length} chars)`)
     .join("\n");
 
@@ -109,12 +129,13 @@ export function buildGenerationContext(
       continue;
     }
 
+    const safeContent = redactRuntimeText(file.content);
     const truncatedContent =
-      file.content.length > maxFileChars
-        ? `${file.content.slice(0, maxFileChars)}\n/* ... truncated (${file.content.length - maxFileChars} chars omitted) ... */`
-        : file.content;
+      safeContent.length > maxFileChars
+        ? `${safeContent.slice(0, maxFileChars)}\n/* ... truncated (${safeContent.length - maxFileChars} chars omitted) ... */`
+        : safeContent;
 
-    const block = `--- FILE: ${file.path} ---\n${truncatedContent}\n--- END FILE ---`;
+    const block = `--- FILE: ${file.path} ---\n${truncatedContent}\n--- END FILE: ${file.path} ---`;
 
     if (usedChars + block.length > maxTotalChars && includedFiles.length > 0) {
       omittedFiles.push(file.path);
@@ -128,10 +149,10 @@ export function buildGenerationContext(
 
   const omittedNote =
     omittedFiles.length > 0
-      ? `\nOmitted from full content due to context budget: ${omittedFiles.join(", ")}`
+      ? `\nOmitted file contents due to context budget: ${omittedFiles.join(", ")}`
       : "";
 
-  const userContent = [
+  const userMessageContent = [
     headerSection,
     fileBlocks.join("\n\n"),
     omittedNote,
@@ -139,16 +160,18 @@ export function buildGenerationContext(
     "User Request:",
     prompt,
   ]
-    .filter((part) => part !== "")
+    .filter((section) => section !== "")
     .join("\n");
 
+  const messages: AICompletionMessage[] = [
+    { role: "system", content: GENERATION_SYSTEM_PROMPT },
+    { role: "user", content: userMessageContent },
+  ];
+
   return {
-    messages: [
-      { role: "system", content: GENERATION_SYSTEM_PROMPT },
-      { role: "user", content: userContent },
-    ],
+    messages,
     includedFiles,
     omittedFiles,
-    totalContextChars: userContent.length,
+    totalContextChars: userMessageContent.length,
   };
 }

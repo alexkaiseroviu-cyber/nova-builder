@@ -19,7 +19,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "smoke:runtime": "tsx scripts/runtime-smoke-test.ts"
+    "smoke:runtime": "tsx scripts/runtime-smoke-test.ts",
+    "smoke:fullstack": "tsx scripts/fullstack-smoke-test.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

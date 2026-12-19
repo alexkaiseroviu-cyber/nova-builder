@@ -1,3 +1,4 @@
+import { isSecretEnvFile } from "../../src/core/fullstack/envConfig.js";
 import {
   lstatSync,
   mkdirSync,
@@ -63,7 +64,7 @@ export class WorkspaceMaterializer {
       );
     }
 
-    if (normalized.startsWith(".env") || normalized.includes("/.env")) {
+    if (isSecretEnvFile(normalized)) {
       throw new WorkspaceSecurityError(
         `Refusing to materialize forbidden secret file "${normalized}".`
       );

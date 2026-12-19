@@ -1,3 +1,4 @@
+import { isSecretEnvFile } from "../fullstack/envConfig";
 import type { ProjectRuntimePreferences } from "../runtime/contracts";
 import {
   PathValidationError,
@@ -339,11 +340,16 @@ export class ProjectService {
 
   public async exportProjectJSON(projectId: string): Promise<string> {
     const project = await this.requireProject(projectId);
+    // Exclude secret .env files from exported bundles by default (keep .env.example)
+    const sanitizedProject: Project = {
+      ...project,
+      files: project.files.filter((file) => !isSecretEnvFile(file.path)),
+    };
     const bundle: ProjectExportBundle = {
       format: "nova-builder-project",
       formatVersion: 1,
       exportedAt: new Date().toISOString(),
-      project,
+      project: sanitizedProject,
     };
     return JSON.stringify(bundle, null, 2);
   }

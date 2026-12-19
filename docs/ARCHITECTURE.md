@@ -12,6 +12,7 @@ nova-builder/
 │   │   ├── storage/            # NovaStorageAdapter, IndexedDBStorageAdapter, MemoryStorageAdapter
 │   │   ├── settings/           # Non-secret AppSettings & SettingsService
 │   │   ├── ai/                 # Shared contracts, NovaProviderError, NovaStreamEvent, GatewayAIClient
+│   │   ├── filesystem/         # Canonical path validation, file tree builder, multi-file search, formatter, LCS diff, CodeMirror 6 setup
 │   │   ├── generation/         # Context builder, untrusted JSON parser, atomic diff/apply/rollback, GenerationOrchestrator
 │   │   └── deployment/         # DeploymentConnector contracts & DeploymentConnectorRegistry
 │   ├── state/                  # AppProvider & dependency-injected AppServices

@@ -53,7 +53,16 @@ export interface AppContextValue {
   createFile: (projectId: string, path: string, content?: string) => Promise<Project>;
   updateFile: (projectId: string, path: string, content: string) => Promise<Project>;
   renameFile: (projectId: string, oldPath: string, newPath: string) => Promise<Project>;
+  duplicateFile: (
+    projectId: string,
+    sourcePath: string,
+    targetPath?: string
+  ) => Promise<{ project: Project; duplicatedPath: string }>;
   deleteFile: (projectId: string, path: string) => Promise<Project>;
+  deleteFolder: (
+    projectId: string,
+    folderPath: string
+  ) => Promise<{ project: Project; deletedPaths: string[] }>;
   exportProjectJSON: (projectId: string) => Promise<string>;
   saveSettings: (partial: Partial<Omit<AppSettings, "updatedAt">>) => Promise<AppSettings>;
   resetSettings: () => Promise<AppSettings>;

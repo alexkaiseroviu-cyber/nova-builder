@@ -222,6 +222,40 @@ export function AppProvider({ children, services }: AppProviderProps) {
     [resolvedServices, syncUpdatedProject]
   );
 
+  const duplicateFile = useCallback(
+    async (
+      projectId: string,
+      sourcePath: string,
+      targetPath?: string
+    ): Promise<{ project: Project; duplicatedPath: string }> => {
+      setError(null);
+      const result = await resolvedServices.projectService.duplicateFile(
+        projectId,
+        sourcePath,
+        targetPath
+      );
+      syncUpdatedProject(result.project);
+      return result;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const deleteFolder = useCallback(
+    async (
+      projectId: string,
+      folderPath: string
+    ): Promise<{ project: Project; deletedPaths: string[] }> => {
+      setError(null);
+      const result = await resolvedServices.projectService.deleteFolder(
+        projectId,
+        folderPath
+      );
+      syncUpdatedProject(result.project);
+      return result;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
   const deleteFile = useCallback(
     async (projectId: string, path: string): Promise<Project> => {
       setError(null);
@@ -332,7 +366,9 @@ export function AppProvider({ children, services }: AppProviderProps) {
     createFile,
     updateFile,
     renameFile,
+    duplicateFile,
     deleteFile,
+    deleteFolder,
     exportProjectJSON,
     saveSettings,
     resetSettings,

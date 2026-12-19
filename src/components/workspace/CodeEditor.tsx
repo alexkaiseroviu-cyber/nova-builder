@@ -1,6 +1,19 @@
-import { useEffect, useMemo } from "react";
-import { CheckCircle2, FileText, Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  FileText,
+  GitCompare,
+  Save,
+  Sparkles,
+} from "lucide-react";
+import { FormatError, formatFileContent } from "../../core/filesystem/formatter";
+import type { FileChangeAction } from "../../core/generation/models";
 import type { ProjectFile } from "../../core/projects/models";
+import {
+  CodeMirrorSurface,
+  type CursorPosition,
+  type JumpToLineTarget,
+} from "./CodeMirrorSurface";
 
 interface CodeEditorProps {
   file: ProjectFile | null;
@@ -8,8 +21,17 @@ interface CodeEditorProps {
   isDirty: boolean;
   isSaving: boolean;
   fontSize: number;
+  jumpToLine?: JumpToLineTarget | null;
+  pendingAction?: FileChangeAction;
+  onInspectPendingDiff?: () => void;
   onChange: (nextContent: string) => void;
   onSave: () => Promise<void>;
+}
+
+function formatByteSize(text: string): string {
+  const bytes = new TextEncoder().encode(text).length;
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
 export function CodeEditor({
@@ -18,9 +40,23 @@ export function CodeEditor({
   isDirty,
   isSaving,
   fontSize,
+  jumpToLine,
+  pendingAction,
+  onInspectPendingDiff,
   onChange,
   onSave,
 }: CodeEditorProps) {
+  const [cursor, setCursor] = useState<CursorPosition>({ line: 1, column: 1 });
+  const [formatNotice, setFormatNotice] = useState<{
+    kind: "ok" | "error";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setFormatNotice(null);
+    setCursor({ line: 1, column: 1 });
+  }, [file?.path]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -33,8 +69,29 @@ export function CodeEditor({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [file, isDirty, onSave]);
 
-  const lineCount = useMemo(
-    () => Math.max(1, draftContent.split("\n").length),
+  const handleFormat = useCallback(() => {
+    if (!file) return;
+    try {
+      const result = formatFileContent(draftContent, file.language);
+      if (result.changed) {
+        onChange(result.formatted);
+        setFormatNotice({ kind: "ok", text: "Formatted" });
+      } else {
+        setFormatNotice({ kind: "ok", text: "Already formatted" });
+      }
+    } catch (err) {
+      setFormatNotice({
+        kind: "error",
+        text:
+          err instanceof FormatError
+            ? err.message
+            : "Could not format file.",
+      });
+    }
+  }, [draftContent, file, onChange]);
+
+  const fileSizeLabel = useMemo(
+    () => formatByteSize(draftContent),
     [draftContent]
   );
 
@@ -46,7 +103,7 @@ export function CodeEditor({
           No file selected
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Select a file from the left tree or create a new file to start editing.
+          Select a file from the left tree, press Ctrl/⌘+P to Quick Open, or create a new file.
         </p>
       </section>
     );
@@ -55,10 +112,10 @@ export function CodeEditor({
   return (
     <section
       aria-label="Code editor"
-      className="flex min-h-[380px] flex-1 flex-col bg-slate-950"
+      className="flex min-h-[380px] flex-1 flex-col overflow-hidden bg-slate-950"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/50 px-4 py-2">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-xs font-medium text-slate-200">
             {file.path}
           </span>
@@ -75,39 +132,84 @@ export function CodeEditor({
               Saved
             </span>
           )}
+          {formatNotice && (
+            <span
+              role={formatNotice.kind === "error" ? "alert" : "status"}
+              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                formatNotice.kind === "error"
+                  ? "bg-rose-500/15 text-rose-300"
+                  : "bg-indigo-500/15 text-indigo-300"
+              }`}
+            >
+              {formatNotice.text}
+            </span>
+          )}
         </div>
 
-        <button
-          type="button"
-          disabled={!isDirty || isSaving}
-          onClick={() => void onSave()}
-          className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-        >
-          <Save className="h-3.5 w-3.5" />
-          {isSaving ? "Saving..." : "Save (Ctrl/⌘+S)"}
-        </button>
-      </div>
-
-      <div className="relative flex flex-1 overflow-hidden">
-        <div
-          aria-hidden="true"
-          style={{ fontSize: `${fontSize}px` }}
-          className="hidden select-none border-r border-slate-800/80 bg-slate-950 px-3 py-4 text-right font-mono leading-6 text-slate-600 sm:block"
-        >
-          {Array.from({ length: lineCount }, (_, idx) => (
-            <div key={idx + 1}>{idx + 1}</div>
-          ))}
+        <div className="flex items-center gap-2">
+          {pendingAction && onInspectPendingDiff && (
+            <button
+              type="button"
+              onClick={onInspectPendingDiff}
+              className="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+            >
+              <GitCompare className="h-3.5 w-3.5" />
+              View Pending Diff
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleFormat}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+            Format
+          </button>
+          <button
+            type="button"
+            disabled={!isDirty || isSaving}
+            onClick={() => void onSave()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {isSaving ? "Saving..." : "Save (Ctrl/⌘+S)"}
+          </button>
         </div>
-
-        <textarea
-          aria-label={`Editor for ${file.path}`}
-          value={draftContent}
-          onChange={(e) => onChange(e.target.value)}
-          spellCheck={false}
-          style={{ fontSize: `${fontSize}px` }}
-          className="code-surface h-full w-full flex-1 resize-none bg-slate-950 p-4 leading-6 text-slate-100 focus:outline-none"
-        />
       </div>
+
+      <CodeMirrorSurface
+        filePath={file.path}
+        language={file.language}
+        value={draftContent}
+        fontSize={fontSize}
+        jumpToLine={jumpToLine}
+        onChange={onChange}
+        onSave={() => {
+          if (isDirty && !isSaving) {
+            void onSave();
+          }
+        }}
+        onCursorChange={setCursor}
+      />
+
+      <footer
+        aria-label="Editor status bar"
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-4 py-1 text-[11px] text-slate-400"
+      >
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-slate-300">{file.path}</span>
+          <span className="uppercase text-slate-500">{file.language}</span>
+        </div>
+        <div className="flex items-center gap-3 font-mono">
+          <span>
+            Ln {cursor.line}, Col {cursor.column}
+          </span>
+          <span>{fileSizeLabel}</span>
+          <span className={isDirty ? "text-amber-300" : "text-emerald-400"}>
+            {isDirty ? "Modified" : "Saved"}
+          </span>
+        </div>
+      </footer>
     </section>
   );
 }

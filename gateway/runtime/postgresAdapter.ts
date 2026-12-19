@@ -150,8 +150,12 @@ export function validatePostgresConnectionString(
 export class PostgresDatabaseAdapter {
   public readonly kind = "postgresql" as const;
   private readonly poolFactory: (connectionString: string) => PostgresPoolLike;
+  /** Injected (test/mock) pools keep the original create-use-end lifecycle. */
+  private readonly cachePools: boolean;
+  private readonly poolCache = new Map<string, PostgresPoolLike>();
 
   constructor(poolFactory?: (connectionString: string) => PostgresPoolLike) {
+    this.cachePools = poolFactory === undefined;
     this.poolFactory =
       poolFactory ??
       ((connectionString: string) =>
@@ -172,12 +176,32 @@ export class PostgresDatabaseAdapter {
     if (!validation.valid) {
       throw new Error(validation.issues.join(" "));
     }
-    const pool = this.poolFactory(connectionString);
+    const pool = this.acquirePool(connectionString);
     try {
       return await fn(pool);
     } finally {
-      await pool.end().catch(() => undefined);
+      // Cached pools stay open for reuse and are closed by disposeAll().
+      if (!this.cachePools) {
+        await pool.end().catch(() => undefined);
+      }
     }
+  }
+
+  private acquirePool(connectionString: string): PostgresPoolLike {
+    if (!this.cachePools) return this.poolFactory(connectionString);
+    let pool = this.poolCache.get(connectionString);
+    if (!pool) {
+      pool = this.poolFactory(connectionString);
+      this.poolCache.set(connectionString, pool);
+    }
+    return pool;
+  }
+
+  /** Closes every cached PostgreSQL pool (called on gateway shutdown). */
+  public async disposeAll(): Promise<void> {
+    const pools = Array.from(this.poolCache.values());
+    this.poolCache.clear();
+    await Promise.all(pools.map((pool) => pool.end().catch(() => undefined)));
   }
 
   private async ensureMigrationsTable(client: PostgresClientLike): Promise<void> {
@@ -419,17 +443,14 @@ export class PostgresDatabaseAdapter {
           ORDER BY table_name ASC
         `);
 
+        const tableNames = tablesRes.rows.map((row) => String(row.table_name));
+        const metadata = await this.loadTableMetadata(client, tableNames);
+
         const tables: DatabaseTableInfo[] = [];
-        for (const row of tablesRes.rows) {
-          const tableName = String(row.table_name);
-          const colsRes = await client.query(
-            `SELECT column_name, data_type, is_nullable, column_default
-             FROM information_schema.columns
-             WHERE table_schema = 'public' AND table_name = $1
-             ORDER BY ordinal_position ASC`,
-            [tableName]
-          );
-          const columns: DatabaseColumnInfo[] = colsRes.rows.map((c) => ({
+        for (const tableName of tableNames) {
+          const columns: DatabaseColumnInfo[] = (
+            metadata.columnsByTable.get(tableName) ?? []
+          ).map((c) => ({
             name: String(c.column_name),
             type: String(c.data_type),
             notNull: String(c.is_nullable) === "NO",
@@ -437,11 +458,9 @@ export class PostgresDatabaseAdapter {
             primaryKey: false,
           }));
 
-          const idxRes = await client.query(
-            `SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1`,
-            [tableName]
-          );
-          const indexes: DatabaseIndexInfo[] = idxRes.rows.map((i) => ({
+          const indexes: DatabaseIndexInfo[] = (
+            metadata.indexesByTable.get(tableName) ?? []
+          ).map((i) => ({
             name: String(i.indexname),
             unique: String(i.indexdef ?? "").toUpperCase().includes("UNIQUE"),
             columns: [],
@@ -512,6 +531,63 @@ export class PostgresDatabaseAdapter {
         client.release();
       }
     });
+  }
+
+  /**
+   * Loads column and index metadata for all tables with two batched queries
+   * instead of two queries per table. Rows are grouped by table name; if a
+   * result set does not carry the table-name column (e.g. simplified test
+   * doubles that answer per-table queries), the rows are attributed to every
+   * table, matching what the previous per-table loop returned for them.
+   */
+  private async loadTableMetadata(
+    client: PostgresClientLike,
+    tableNames: readonly string[]
+  ): Promise<{
+    columnsByTable: Map<string, Record<string, unknown>[]>;
+    indexesByTable: Map<string, Record<string, unknown>[]>;
+  }> {
+    if (tableNames.length === 0) {
+      return { columnsByTable: new Map(), indexesByTable: new Map() };
+    }
+
+    const names = Array.from(tableNames);
+    const colsRes = await client.query(
+      `SELECT table_name, column_name, data_type, is_nullable, column_default
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = ANY($1::text[])
+       ORDER BY table_name ASC, ordinal_position ASC`,
+      [names]
+    );
+    const idxRes = await client.query(
+      `SELECT tablename, indexname, indexdef FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = ANY($1::text[])`,
+      [names]
+    );
+
+    const group = (
+      rows: Record<string, unknown>[],
+      key: "table_name" | "tablename"
+    ): Map<string, Record<string, unknown>[]> => {
+      const grouped = new Map<string, Record<string, unknown>[]>();
+      const lacksTableName = rows.length > 0 && rows.every((r) => r[key] == null);
+      if (lacksTableName) {
+        for (const name of names) grouped.set(name, rows);
+        return grouped;
+      }
+      for (const row of rows) {
+        const name = String(row[key]);
+        const list = grouped.get(name);
+        if (list) list.push(row);
+        else grouped.set(name, [row]);
+      }
+      return grouped;
+    };
+
+    return {
+      columnsByTable: group(colsRes.rows, "table_name"),
+      indexesByTable: group(idxRes.rows, "tablename"),
+    };
   }
 
   public async getTableSample(

@@ -138,7 +138,7 @@ describe("Phase 7.2 — Portable Project ZIP Export & Security", () => {
       { path: "../escape.txt", content: "traversal" },
     ];
 
-    const res = exportProjectToZip({
+    const res = await exportProjectToZip({
       projectId: "proj-export-1",
       projectName: "Portable Demo",
       files: filesWithSecrets,
@@ -193,14 +193,14 @@ describe("Phase 7.2 — Portable Project ZIP Export & Security", () => {
     }
   });
 
-  it("handles large projects (150+ files) cleanly in ZIP export", () => {
+  it("handles large projects (150+ files) cleanly in ZIP export", async () => {
     const files = Array.from({ length: 160 }, (_, i) => ({
       path: `src/generated/module_${i}.ts`,
       content: `export const value${i} = ${i};\n`.repeat(20),
     }));
     files.push({ path: "index.html", content: "<!doctype html><html><body>OK</body></html>" });
 
-    const res = exportProjectToZip({
+    const res = await exportProjectToZip({
       projectId: "proj-large",
       projectName: "Large Project",
       files,

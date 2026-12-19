@@ -34,6 +34,8 @@ const __dirname = path.dirname(__filename);
 
 const MAX_HISTORY_PER_PROJECT = 20;
 const BUILD_TIMEOUT_MS = 120_000;
+/** Exit code conventionally used for a process terminated by SIGTERM (128 + 15). */
+const CANCELLED_BEFORE_SPAWN_EXIT_CODE = 143;
 
 interface ActiveBuildHandle {
   record: ProductionBuildRecord;
@@ -173,9 +175,46 @@ export class ProductionBuildEngine {
     const list = this.history.get(projectId) ?? [];
     list.unshift(record);
     if (list.length > MAX_HISTORY_PER_PROJECT) {
-      list.length = MAX_HISTORY_PER_PROJECT;
+      const evicted = list.splice(MAX_HISTORY_PER_PROJECT);
+      this.removeEvictedArtifactDirs(evicted, list);
     }
     this.history.set(projectId, list);
+  }
+
+  /**
+   * Deletes artifact directories of history records trimmed past the cap,
+   * unless a retained record (any project) or an active build still uses them.
+   * Only directories inside this engine's artifacts root are ever removed.
+   */
+  private removeEvictedArtifactDirs(
+    evicted: readonly ProductionBuildRecord[],
+    retainedForProject: readonly ProductionBuildRecord[]
+  ): void {
+    const stillReferenced = new Set<string>();
+    for (const record of retainedForProject) {
+      if (record.artifactDir) stillReferenced.add(path.resolve(record.artifactDir));
+    }
+    for (const records of this.history.values()) {
+      for (const record of records) {
+        if (record.artifactDir) stillReferenced.add(path.resolve(record.artifactDir));
+      }
+    }
+    for (const handle of this.activeBuilds.values()) {
+      stillReferenced.add(path.resolve(handle.artifactDir));
+    }
+
+    const rootPrefix = path.resolve(this.artifactsRoot) + path.sep;
+    for (const record of evicted) {
+      if (!record.artifactDir) continue;
+      const dir = path.resolve(record.artifactDir);
+      if (!dir.startsWith(rootPrefix) || stillReferenced.has(dir)) continue;
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup; history trimming must never fail a build.
+      }
+      record.artifactDir = null;
+    }
   }
 
   public cancelBuild(projectId: string): ProductionBuildRecord | null {
@@ -338,7 +377,11 @@ export class ProductionBuildEngine {
       const { command, args } = resolveBuildWorkerCommand();
       record.state = "building";
 
-      const exitCode = await new Promise<number>((resolvePromise) => {
+      // If cancelled while preparing the workspace, skip spawning a worker that
+      // would only be torn down again; the cancelled branch below cleans up.
+      const exitCode = handle.cancelled
+        ? CANCELLED_BEFORE_SPAWN_EXIT_CODE
+        : await new Promise<number>((resolvePromise) => {
         const child = spawn(command, args, {
           cwd: process.cwd(),
           env,

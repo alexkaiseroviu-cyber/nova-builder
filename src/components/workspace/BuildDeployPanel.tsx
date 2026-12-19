@@ -51,9 +51,15 @@ function triggerBase64ZipDownload(base64: string, fileName: string): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;
+  // Attach to the document and defer revocation so browsers that start the
+  // download asynchronously do not cancel it.
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
 }
+
+const DOWNLOAD_URL_REVOKE_DELAY_MS = 1_000;
 
 export function BuildDeployPanel({
   mode,

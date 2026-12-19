@@ -244,6 +244,25 @@ export function WorkspaceView() {
     return set;
   }, [activeProject, drafts]);
 
+  // Unified file snapshots for the right-pane workspace panels, memoized so
+  // they are not rebuilt on every render. runtimeFiles merges unsaved editor
+  // drafts (Build / Deploy); savedRuntimeFiles keeps the persisted content
+  // (API / DB / Env), preserving each panel's existing inputs.
+  const runtimeFiles = useMemo(
+    () =>
+      activeProject?.files.map((f) => ({
+        path: f.path,
+        content: drafts[f.path] ?? f.content,
+      })) ?? [],
+    [activeProject, drafts]
+  );
+  const savedRuntimeFiles = useMemo(
+    () =>
+      activeProject?.files.map((f) => ({ path: f.path, content: f.content })) ??
+      [],
+    [activeProject]
+  );
+
   const activeDraft = activeFile
     ? (drafts[activeFile.path] ?? activeFile.content)
     : "";
@@ -1096,10 +1115,7 @@ export function WorkspaceView() {
               mode={rightPanelMode}
               projectId={activeProject.id}
               projectName={activeProject.name}
-              files={activeProject.files.map((f) => ({
-                path: f.path,
-                content: drafts[f.path] ?? f.content,
-              }))}
+              files={runtimeFiles}
               compatibility={runtimeCompatibility}
               gatewayReachable={gatewayHealth.online}
               onRequestAiPrompt={(prompt) => {
@@ -1136,7 +1152,7 @@ export function WorkspaceView() {
             <ApiExplorerPanel
               projectId={activeProject.id}
               projectName={activeProject.name}
-              files={activeProject.files.map((f) => ({ path: f.path, content: f.content }))}
+              files={savedRuntimeFiles}
               status={runtimeStatus}
               gatewayReachable={gatewayHealth.online}
               runtimeClient={runtimeClient}
@@ -1151,7 +1167,7 @@ export function WorkspaceView() {
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <DatabaseSchemaPanel
               projectId={activeProject.id}
-              files={activeProject.files.map((f) => ({ path: f.path, content: f.content }))}
+              files={savedRuntimeFiles}
               gatewayReachable={gatewayHealth.online}
               runtimeClient={runtimeClient}
               onJumpToFile={openFileInTab}
@@ -1165,7 +1181,7 @@ export function WorkspaceView() {
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <EnvAndDepsPanel
               projectId={activeProject.id}
-              files={activeProject.files.map((f) => ({ path: f.path, content: f.content }))}
+              files={savedRuntimeFiles}
               envVars={projectEnvVars}
               gatewayReachable={gatewayHealth.online}
               runtimeClient={runtimeClient}

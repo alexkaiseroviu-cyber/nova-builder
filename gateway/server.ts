@@ -31,6 +31,7 @@ import { ProductionBuildEngine } from "./build/productionBuildEngine.js";
 import { DeploymentManager } from "./deployment/deploymentManager.js";
 import { readConfiguredCredential } from "./env.js";
 import { exportProjectToZip } from "./export/projectExporter.js";
+import { NOVA_BUILDER_VERSION } from "./shared/version.js";
 import { PostgresDatabaseAdapter } from "./runtime/postgresAdapter.js";
 import { WorkspaceSecurityError } from "./runtime/workspaceMaterializer.js";
 import type { DnsLookupFn } from "./ssrfGuard.js";
@@ -303,6 +304,37 @@ function requireProjectId(raw: unknown): string {
   return trimmed;
 }
 
+function readTrimmedString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readProjectName(body: Record<string, unknown>, projectId: string): string {
+  const name = readTrimmedString(body.projectName);
+  return name || projectId;
+}
+
+function sendError(res: ServerResponse, status: number, error: string): void {
+  sendJson(res, status, { error });
+}
+
+/** Runs a route handler and maps thrown errors to a JSON error response. */
+async function respondOrError(
+  res: ServerResponse,
+  status: number,
+  fallbackMessage: string,
+  handler: () => Promise<unknown>
+): Promise<void> {
+  try {
+    sendJson(res, 200, await handler());
+  } catch (err) {
+    sendError(res, status, err instanceof Error ? err.message : fallbackMessage);
+  }
+}
+
 export function createGatewayServer(options: GatewayServerOptions = {}): {
   server: Server;
   registry: ServerProviderRegistry;
@@ -389,7 +421,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         sendJson(res, 200, {
           status: "ok",
           service: "nova-builder-ai-gateway",
-          version: "0.5.0",
+          version: NOVA_BUILDER_VERSION,
           runtimeEnabled: true,
           timestamp: new Date().toISOString(),
         });
@@ -732,13 +764,10 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
           Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
         );
         const projectId = requireProjectId(body.projectId);
-        const projectName =
-          typeof body.projectName === "string" && body.projectName.trim()
-            ? body.projectName.trim()
-            : projectId;
+        const projectName = readProjectName(body, projectId);
         const files = parseRuntimeFiles(body.files ?? []);
         const rawCfg =
-          body.config && typeof body.config === "object" && !Array.isArray(body.config)
+          isPlainObject(body.config)
             ? (body.config as Record<string, unknown>)
             : {};
         const target =
@@ -753,9 +782,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
           sourcemap: rawCfg.sourcemap !== false,
           nodeEnv: rawCfg.nodeEnv === "staging" ? "staging" : "production",
           publicEnv:
-            rawCfg.publicEnv &&
-            typeof rawCfg.publicEnv === "object" &&
-            !Array.isArray(rawCfg.publicEnv)
+            isPlainObject(rawCfg.publicEnv)
               ? (rawCfg.publicEnv as Record<string, string>)
               : undefined,
         };
@@ -789,16 +816,13 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
           Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
         );
         const projectId = requireProjectId(body.projectId);
-        const projectName =
-          typeof body.projectName === "string" && body.projectName.trim()
-            ? body.projectName.trim()
-            : projectId;
+        const projectName = readProjectName(body, projectId);
         const files = parseRuntimeFiles(body.files ?? []);
         const optionsObj =
-          body.options && typeof body.options === "object" && !Array.isArray(body.options)
+          isPlainObject(body.options)
             ? (body.options as ExportProjectOptions)
             : undefined;
-        const exported = exportProjectToZip({
+        const exported = await exportProjectToZip({
           projectId,
           projectName,
           files,
@@ -817,11 +841,10 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
 
       if (req.method === "POST" && pathname === "/api/deploy/validate") {
         const body = await readJsonBody(req, maxBodyBytes);
-        const providerId =
-          typeof body.providerId === "string" ? body.providerId.trim() : "";
+        const providerId = readTrimmedString(body.providerId);
         const config = body.config as DeploymentTargetConfig;
         if (!providerId || !config || typeof config !== "object") {
-          sendJson(res, 400, { error: "providerId and config are required." });
+          sendError(res, 400, "providerId and config are required.");
           return;
         }
         sendJson(res, 200, deploymentManager.validateConfig(providerId, config));
@@ -833,21 +856,15 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
           req,
           Math.max(maxBodyBytes, RUNTIME_MAX_BODY_BYTES)
         );
-        const providerId =
-          typeof body.providerId === "string" ? body.providerId.trim() : "";
+        const providerId = readTrimmedString(body.providerId);
         const projectId = requireProjectId(body.projectId);
-        const projectName =
-          typeof body.projectName === "string" && body.projectName.trim()
-            ? body.projectName.trim()
-            : projectId;
+        const projectName = readProjectName(body, projectId);
         const files = parseRuntimeFiles(body.files ?? []);
         const config = body.config as DeploymentTargetConfig;
         const mode = body.mode === "deploy" ? "deploy" : "prepare";
         const confirmed = body.confirmed === true;
         const privateEnv =
-          body.privateEnv &&
-          typeof body.privateEnv === "object" &&
-          !Array.isArray(body.privateEnv)
+          isPlainObject(body.privateEnv)
             ? (body.privateEnv as Record<string, string>)
             : undefined;
         const execReq: ExecuteDeploymentRequest = {
@@ -867,20 +884,14 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
 
       if (req.method === "POST" && pathname === "/api/deploy/cancel") {
         const body = await readJsonBody(req, maxBodyBytes);
-        const deploymentId =
-          typeof body.deploymentId === "string" ? body.deploymentId.trim() : "";
+        const deploymentId = readTrimmedString(body.deploymentId);
         if (!deploymentId) {
-          sendJson(res, 400, { error: "deploymentId is required." });
+          sendError(res, 400, "deploymentId is required.");
           return;
         }
-        try {
-          const updated = await deploymentManager.cancel(deploymentId);
-          sendJson(res, 200, updated);
-        } catch (err) {
-          sendJson(res, 400, {
-            error: err instanceof Error ? err.message : "Cancel failed.",
-          });
-        }
+        await respondOrError(res, 400, "Cancel failed.", () =>
+          deploymentManager.cancel(deploymentId)
+        );
         return;
       }
 
@@ -896,17 +907,12 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
       if (req.method === "GET" && pathname === "/api/deploy/status") {
         const deploymentId = url.searchParams.get("deploymentId")?.trim() ?? "";
         if (!deploymentId) {
-          sendJson(res, 400, { error: "deploymentId is required." });
+          sendError(res, 400, "deploymentId is required.");
           return;
         }
-        try {
-          const updated = await deploymentManager.refreshStatus(deploymentId);
-          sendJson(res, 200, updated);
-        } catch (err) {
-          sendJson(res, 404, {
-            error: err instanceof Error ? err.message : "Deployment not found.",
-          });
-        }
+        await respondOrError(res, 404, "Deployment not found.", () =>
+          deploymentManager.refreshStatus(deploymentId)
+        );
         return;
       }
 
@@ -925,17 +931,9 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         );
         const files = parseRuntimeFiles(body.files ?? []);
         const connStr = resolvePostgresConnectionString(body);
-        try {
-          const payload = await postgresAdapter.inspectSchema(connStr, files);
-          sendJson(res, 200, payload);
-        } catch (err) {
-          sendJson(res, 400, {
-            error:
-              err instanceof Error
-                ? err.message
-                : "PostgreSQL inspection failed.",
-          });
-        }
+        await respondOrError(res, 400, "PostgreSQL inspection failed.", () =>
+          postgresAdapter.inspectSchema(connStr, files)
+        );
         return;
       }
 
@@ -949,17 +947,12 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         );
         const files = parseRuntimeFiles(body.files ?? []);
         const connStr = resolvePostgresConnectionString(body);
-        try {
-          const preview = await postgresAdapter.previewMigrations(connStr, files);
-          sendJson(res, 200, preview);
-        } catch (err) {
-          sendJson(res, 400, {
-            error:
-              err instanceof Error
-                ? err.message
-                : "PostgreSQL migration preview failed.",
-          });
-        }
+        await respondOrError(
+          res,
+          400,
+          "PostgreSQL migration preview failed.",
+          () => postgresAdapter.previewMigrations(connStr, files)
+        );
         return;
       }
 
@@ -974,43 +967,27 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         const files = parseRuntimeFiles(body.files ?? []);
         const confirmDestructive = body.confirmDestructive === true;
         const connStr = resolvePostgresConnectionString(body);
-        try {
-          const result = await postgresAdapter.applyMigrations(connStr, files, {
-            confirmDestructive,
-          });
-          sendJson(res, 200, result);
-        } catch (err) {
-          sendJson(res, 400, {
-            error:
-              err instanceof Error
-                ? err.message
-                : "PostgreSQL migration apply failed.",
-          });
-        }
+        await respondOrError(
+          res,
+          400,
+          "PostgreSQL migration apply failed.",
+          () =>
+            postgresAdapter.applyMigrations(connStr, files, {
+              confirmDestructive,
+            })
+        );
         return;
       }
 
       if (req.method === "POST" && pathname === "/api/database/postgres/sample") {
         const body = await readJsonBody(req, maxBodyBytes);
         const tableName =
-          typeof body.tableName === "string" ? body.tableName.trim() : "";
+          readTrimmedString(body.tableName);
         const limit = typeof body.limit === "number" ? body.limit : 20;
         const connStr = resolvePostgresConnectionString(body);
-        try {
-          const sample = await postgresAdapter.getTableSample(
-            connStr,
-            tableName,
-            limit
-          );
-          sendJson(res, 200, sample);
-        } catch (err) {
-          sendJson(res, 400, {
-            error:
-              err instanceof Error
-                ? err.message
-                : "PostgreSQL sample query failed.",
-          });
-        }
+        await respondOrError(res, 400, "PostgreSQL sample query failed.", () =>
+          postgresAdapter.getTableSample(connStr, tableName, limit)
+        );
         return;
       }
 

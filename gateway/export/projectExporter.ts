@@ -28,6 +28,12 @@ import { validateRelativeFilePath } from "../../src/core/filesystem/pathValidati
 import { detectProjectRuntime } from "../../src/core/runtime/compatibility.js";
 import type { RuntimeAdapterId } from "../../src/core/runtime/contracts.js";
 import { createZipBuffer, readZipBuffer } from "./zipArchive.js";
+import {
+  generateDockerfile,
+  generateDockerCompose,
+  isStaticRuntimeKind,
+} from "../shared/dockerTemplates.js";
+import { NOVA_BUILDER_VERSION } from "../shared/version.js";
 
 interface ExportEntry {
   data: Buffer;
@@ -69,12 +75,12 @@ function collectFilesRecursive(dir: string, base: string, out: string[]): void {
  * assets/app.css) exactly like the production build worker, so the extracted
  * portable ZIP can serve the UI with plain Node.js and no build step.
  */
-function bundleFrontendForExport(
+async function bundleFrontendForExport(
   included: Map<string, ExportEntry>,
   frontendRoot: string | null,
   frontendEntry: string,
   warnings: string[]
-): boolean {
+): Promise<boolean> {
   const tmpDir = mkdtempSync(path.join(tmpdir(), "nova-export-fe-"));
   try {
     for (const [rel, entry] of included.entries()) {
@@ -93,7 +99,7 @@ function bundleFrontendForExport(
     mkdirSync(assetsDir, { recursive: true });
 
     const esbuildForExport = requireForExport("esbuild") as typeof import("esbuild");
-    esbuildForExport.buildSync({
+    await esbuildForExport.build({
       entryPoints: [path.join(tmpDir, frontendEntry)],
       bundle: true,
       minify: true,
@@ -199,95 +205,6 @@ function generateDefaultEnvExample(
     }
   }
   return lines.join("\n") + "\n";
-}
-
-function generateDockerfile(
-  runtimeKind: RuntimeAdapterId | null
-): string {
-  if (runtimeKind === "static-web" || runtimeKind === "vite-react") {
-    return `FROM node:22-alpine AS builder
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci || npm install
-COPY . .
-RUN npm run build || true
-
-FROM nginx:alpine
-COPY --from=builder /app/dist /usr/share/nginx/html
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
-`;
-  }
-  return `FROM node:22-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev || npm install --omit=dev
-COPY . .
-ENV NODE_ENV=production
-ENV HOST=0.0.0.0
-ENV PORT=3000
-EXPOSE 3000
-CMD ["npm", "start"]
-`;
-}
-
-function generateDockerCompose(
-  slug: string,
-  dbEngine: "sqlite" | "postgresql"
-): string {
-  if (dbEngine === "postgresql") {
-    return `services:
-  app:
-    build: .
-    container_name: ${slug}-app
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    environment:
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://postgres:changeme@postgres:5432/${slug.replace(/-/g, "_")}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
-
-  postgres:
-    image: postgres:16-alpine
-    container_name: ${slug}-postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: changeme
-      POSTGRES_DB: ${slug.replace(/-/g, "_")}
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-volumes:
-  pgdata:
-`;
-  }
-  return `services:
-  app:
-    build: .
-    container_name: ${slug}-app
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    volumes:
-      - appdata:/app/data
-    restart: unless-stopped
-
-volumes:
-  appdata:
-`;
 }
 
 function generateCiWorkflow(): string {
@@ -642,9 +559,9 @@ Exported as a self-contained portable project from **NOVA BUILDER**.
 `;
 }
 
-export function exportProjectToZip(
+export async function exportProjectToZip(
   request: ExportProjectRequest
-): ExportProjectResponse {
+): Promise<ExportProjectResponse> {
   const slug = slugifyName(request.projectName);
   const safeFilesForDetect = request.files.filter((f) => !classifyExcludedExportPath(f.path));
   const compat = detectProjectRuntime(safeFilesForDetect);
@@ -713,7 +630,7 @@ export function exportProjectToZip(
       }
       const outFile = path.join(tmpExportDir, "server.mjs");
       const esbuildForExport = requireForExport("esbuild") as typeof import("esbuild");
-      esbuildForExport.buildSync({
+      await esbuildForExport.build({
         entryPoints: [path.join(tmpExportDir, compat.backendEntry)],
         bundle: true,
         format: "esm",
@@ -747,7 +664,7 @@ export function exportProjectToZip(
       compat.frontendRoot ?? null
     );
     if (frontendEntry) {
-      bundleFrontendForExport(
+      await bundleFrontendForExport(
         includedMap,
         compat.frontendRoot ?? null,
         frontendEntry,
@@ -825,13 +742,23 @@ export function exportProjectToZip(
   if (options.includeDocker) {
     if (!includedMap.has("Dockerfile")) {
       includedMap.set("Dockerfile", {
-        data: Buffer.from(generateDockerfile(compat.adapterId), "utf8"),
+        data: Buffer.from(
+          generateDockerfile({ staticSite: isStaticRuntimeKind(compat.adapterId) }),
+          "utf8"
+        ),
         generated: true,
       });
     }
     if (!includedMap.has("docker-compose.yml")) {
       includedMap.set("docker-compose.yml", {
-        data: Buffer.from(generateDockerCompose(slug, dbEngine), "utf8"),
+        data: Buffer.from(
+          generateDockerCompose({
+            slug,
+            databaseEngine: dbEngine,
+            profile: "portable-export",
+          }),
+          "utf8"
+        ),
         generated: true,
       });
     }
@@ -867,7 +794,7 @@ export function exportProjectToZip(
     projectName: request.projectName,
     runtimeKind: compat.adapterId,
     exportedAt,
-    novaBuilderVersion: "0.1.0-phase7",
+    novaBuilderVersion: NOVA_BUILDER_VERSION,
     entryCount: manifestFiles.length,
     totalBytes: manifestFiles.reduce((s, f) => s + f.sizeBytes, 0),
     files: manifestFiles,

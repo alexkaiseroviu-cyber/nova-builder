@@ -69,7 +69,7 @@ async function exportAndStart(
   name: string,
   files: { path: string; content: string }[]
 ): Promise<{ port: number; dir: string; included: string[]; runtimeKind: string | null }> {
-  const res = exportProjectToZip({ projectId: "p-" + name, projectName: name, files });
+  const res = await exportProjectToZip({ projectId: "p-" + name, projectName: name, files });
   expect(res.report.manifestValid).toBe(true);
   const dir = path.join(tmpdir(), "nova-export-sec-" + name + "-" + Date.now());
   mkdirSync(dir, { recursive: true });

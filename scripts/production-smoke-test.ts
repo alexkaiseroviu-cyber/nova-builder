@@ -74,7 +74,7 @@ async function main(): Promise<void> {
     );
 
     console.log("3. Exporting portable ZIP (with secret .env injected to verify exclusion)...");
-    const exported = exportProjectToZip({
+    const exported = await exportProjectToZip({
       projectId: project.id,
       projectName: project.name,
       files: [

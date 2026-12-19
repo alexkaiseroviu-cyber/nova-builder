@@ -81,9 +81,28 @@ export class DeploymentManager {
       list[idx] = record;
     } else {
       list.unshift(record);
-      if (list.length > MAX_HISTORY) list.length = MAX_HISTORY;
+      if (list.length > MAX_HISTORY) {
+        const evicted = list.splice(MAX_HISTORY);
+        this.historyByProject.set(record.projectId, list);
+        this.forgetEvictedRecords(evicted);
+        return;
+      }
     }
     this.historyByProject.set(record.projectId, list);
+  }
+
+  /**
+   * Drops pruned deployment records from the id lookup so memory stays bounded
+   * by the per-project history cap. A record still present in any project's
+   * history is kept.
+   */
+  private forgetEvictedRecords(evicted: readonly DeploymentRecord[]): void {
+    for (const old of evicted) {
+      const stillInHistory = Array.from(this.historyByProject.values()).some(
+        (records) => records.some((r) => r.deploymentId === old.deploymentId)
+      );
+      if (!stillInHistory) this.recordsById.delete(old.deploymentId);
+    }
   }
 
   public async execute(

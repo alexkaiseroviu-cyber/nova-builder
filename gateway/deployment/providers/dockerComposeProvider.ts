@@ -9,6 +9,11 @@ import type {
   ServerDeploymentContext,
   ServerDeploymentProvider,
 } from "../types.js";
+import {
+  generateDockerfile,
+  generateDockerCompose,
+  isStaticRuntimeKind,
+} from "../../shared/dockerTemplates.js";
 
 export class DockerComposeDeploymentProvider implements ServerDeploymentProvider {
   public readonly id = "docker-compose";
@@ -67,79 +72,15 @@ export class DockerComposeDeploymentProvider implements ServerDeploymentProvider
       .toLowerCase()
       .replace(/[^a-z0-9-]/g, "-");
     const dbEngine = request.config.databaseEngine ?? "postgresql";
-    const isStatic =
-      ctx.runtimeKind === "static-web" || ctx.runtimeKind === "vite-react";
+    const isStatic = isStaticRuntimeKind(ctx.runtimeKind);
 
-    const dockerfile = isStatic
-      ? `FROM node:22-alpine AS builder
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci || npm install
-COPY . .
-RUN npm run build || true
-
-FROM nginx:alpine
-COPY --from=builder /app/dist /usr/share/nginx/html
-EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
-`
-      : `FROM node:22-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev || npm install --omit=dev
-COPY . .
-ENV NODE_ENV=production
-ENV HOST=0.0.0.0
-ENV PORT=3000
-EXPOSE 3000
-CMD ["npm", "start"]
-`;
-
-    const compose =
-      dbEngine === "postgresql" && !isStatic
-        ? `services:
-  app:
-    build: .
-    container_name: ${slug}-app
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    environment:
-      - NODE_ENV=production
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
-
-  postgres:
-    image: postgres:16-alpine
-    container_name: ${slug}-postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:-changeme}
-      POSTGRES_DB: ${slug.replace(/-/g, "_")}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-volumes:
-  pgdata:
-`
-        : `services:
-  app:
-    build: .
-    container_name: ${slug}-app
-    ports:
-      - "${isStatic ? "8080:80" : "3000:3000"}"
-    env_file:
-      - .env
-    restart: unless-stopped
-`;
+    const dockerfile = generateDockerfile({ staticSite: isStatic });
+    const compose = generateDockerCompose({
+      slug,
+      databaseEngine: dbEngine,
+      staticSite: isStatic,
+      profile: "deployment-provider",
+    });
 
     const artifacts: GeneratedDeployArtifact[] = [
       { path: "Dockerfile", content: dockerfile, description: "Production Dockerfile" },

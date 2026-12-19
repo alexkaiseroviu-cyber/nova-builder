@@ -12,6 +12,8 @@ import http, {
 } from "node:http";
 import path from "node:path";
 import * as esbuild from "esbuild";
+import { buildVisualEditorBridgeScript } from "../../src/core/visual-editor/previewBridge.js";
+import { instrumentSourceForPreview } from "../../src/core/visual-editor/sourceInstrumentation.js";
 
 const workspaceRootRaw = process.env.NOVA_RUNTIME_WORKSPACE;
 const requestedPort = Number(process.env.NOVA_RUNTIME_PORT ?? "0");
@@ -209,7 +211,7 @@ function buildPreviewBridgeScript(): string {
 }
 
 function injectPreviewBridge(html: string): string {
-  const bridge = buildPreviewBridgeScript();
+  const bridge = buildPreviewBridgeScript() + buildVisualEditorBridgeScript(runtimeToken);
   if (/<\/body>/i.test(html)) {
     return html.replace(/<\/body>/i, `${bridge}</body>`);
   }
@@ -237,6 +239,27 @@ const cssInjectPlugin: esbuild.Plugin = {
   },
 };
 
+const sourceInstrumentPlugin: esbuild.Plugin = {
+  name: "nova-source-instrument",
+  setup(build) {
+    build.onLoad({ filter: /\.(tsx|jsx)$/ }, (args) => {
+      const normalizedArgsPath = path.resolve(args.path);
+      // Only instrument project files inside workspaceRoot, never node_modules
+      if (
+        !normalizedArgsPath.startsWith(workspaceRoot + path.sep) ||
+        normalizedArgsPath.includes(path.sep + "node_modules" + path.sep)
+      ) {
+        return null;
+      }
+      const raw = readFileSync(normalizedArgsPath, "utf8");
+      const relPath = path.relative(workspaceRoot, normalizedArgsPath).replace(/\\/g, "/");
+      const instrumented = instrumentSourceForPreview(relPath, raw);
+      const loader = normalizedArgsPath.endsWith(".tsx") ? "tsx" : "jsx";
+      return { contents: instrumented, loader };
+    });
+  },
+};
+
 async function bundleEntryModule(entryFile: string): Promise<string> {
   const nodePaths = [
     path.join(workspaceRoot, "node_modules"),
@@ -253,7 +276,7 @@ async function bundleEntryModule(entryFile: string): Promise<string> {
     write: false,
     absWorkingDir: workspaceRoot,
     nodePaths,
-    plugins: [cssInjectPlugin],
+    plugins: [sourceInstrumentPlugin, cssInjectPlugin],
     define: {
       "process.env.NODE_ENV": '"development"',
     },
@@ -530,7 +553,8 @@ async function handleRequest(
       res.end("Missing index.html in project workspace.");
       return;
     }
-    const html = readFileSync(indexPath, "utf8");
+    const relIndexPath = path.relative(workspaceRoot, indexPath).replace(/\\/g, "/");
+    const html = instrumentSourceForPreview(relIndexPath, readFileSync(indexPath, "utf8"));
     res.statusCode = 200;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end(injectPreviewBridge(html));
@@ -542,7 +566,8 @@ async function handleRequest(
     if (!path.extname(pathname)) {
       const indexPath = resolveInsideFrontend("index.html");
       if (indexPath) {
-        const html = readFileSync(indexPath, "utf8");
+        const relIndexPath = path.relative(workspaceRoot, indexPath).replace(/\\/g, "/");
+        const html = instrumentSourceForPreview(relIndexPath, readFileSync(indexPath, "utf8"));
         res.statusCode = 200;
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.end(injectPreviewBridge(html));

@@ -2,7 +2,8 @@
 
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
-> **Current Status:** Phases 0–4 merged, and **Phase 5 — Local Runtime Engine, Live Preview & Diagnostics** (isolated child-process web runtime on loopback, live preview iframe, live reload, structured diagnostics, and AI-assisted repair).
+> **Current Status:** Phases 0–7 merged into `main`, and **Phase 8 — Visual Editor & Bidirectional Source-Canonical Editing** implemented on `feat/phase8-visual-editor`.
+- **Phase 8 — Visual Editor & Bidirectional Source-Canonical Editing** (`docs/PHASE-8-VISUAL-EDITOR.md`): Dev-only JSX/HTML source instrumentation, origin/token-authenticated preview bridge, interactive canvas selection, Visual Component Tree, Visual Properties Inspector with Jump-to-Code, source-canonical text/style/class/responsive/insert/delete edits, grouped undo/redo with conflict detection, and verified zero leakage into production builds or ZIP exports.
 - **Phase 7 — Production Build, Portable Export, Deployment Providers & Production Hardening** (`docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md`): Isolated child-process production builds (`frontend`, `backend`, `fullstack`), standards-compliant portable ZIP export with manifest verification and secret exclusion, server-side Vercel/Render/Cloudflare/Docker Compose providers, PostgreSQL adapter alongside SQLite, Workspace Build/Export/Deploy UI, bundle code-splitting, and 0 `npm audit` vulnerabilities.
 - **Phase 6 — Full-Stack Generation & Backend Runtime** (`docs/PHASE-6-FULLSTACK-RUNTIME.md`): Isolated Node.js/TypeScript backend runtime, unified `/api/*` preview proxy, real `node:sqlite` database & transactional migrations, `scrypt` authentication scaffolding, explicit `--ignore-scripts` dependency installation, secret-safe environment config, and full-stack AI repair.
 
@@ -42,7 +43,9 @@ npm run dev:gateway   # Local Node AI gateway only (http://127.0.0.1:8787)
 # Quality & Verification
 npm run typecheck     # Type-check web + gateway (strict mode)
 npm run lint          # ESLint 9 flat config across src/ and gateway/
-npm test              # Run all 58 Vitest automated tests (no real API keys needed)
+npm test              # Run all 105 Vitest automated tests (no real API keys needed)
+npm run smoke:fullstack  # Run real full-stack frontend + backend + SQLite smoke test
+npm run smoke:production # Run real production build + portable ZIP export + standalone run smoke test
 npm run smoke:runtime # Run real child-process local runtime smoke test
 npm run build         # Build production web bundle (dist/) + gateway (dist-gateway/)
 npm run start:gateway # Run compiled production gateway
@@ -60,4 +63,7 @@ npm run preview       # Preview compiled web bundle
 - [`docs/SECURITY-CREDENTIALS.md`](docs/SECURITY-CREDENTIALS.md) — Credential isolation, SSRF protection, and threat model
 - [`docs/PHASE-4-FILESYSTEM-EDITOR.md`](docs/PHASE-4-FILESYSTEM-EDITOR.md) — Phase 4 filesystem, CodeMirror 6 editor & integrated diff viewer report
 - [`docs/PHASE-5-LOCAL-RUNTIME-PREVIEW.md`](docs/PHASE-5-LOCAL-RUNTIME-PREVIEW.md) — Phase 5 local runtime engine, live preview, diagnostics & AI repair report
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Full 12-phase roadmap (Phase 0 through Phase 11)
+- [`docs/PHASE-6-FULLSTACK-RUNTIME.md`](docs/PHASE-6-FULLSTACK-RUNTIME.md) — Phase 6 full-stack backend runtime, proxy & SQLite report
+- [`docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md`](docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md) — Phase 7 production build, portable export, deployment providers & PostgreSQL report
+- [`docs/PHASE-8-VISUAL-EDITOR.md`](docs/PHASE-8-VISUAL-EDITOR.md) — Phase 8 visual editor & bidirectional source-canonical editing report
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Reconciled 12-phase roadmap (Phase 0 through Phase 11)

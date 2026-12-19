@@ -9,6 +9,7 @@ import {
   Eye,
   FolderTree,
   Hammer,
+  MousePointerClick,
   Rocket,
   Pencil,
   Play,
@@ -57,10 +58,11 @@ import {
   type BrowserDiagnosticPayload,
   LivePreviewPanel,
 } from "./LivePreviewPanel";
+import { VisualEditorPanel } from "../visual-editor/VisualEditorPanel";
 import { SearchPanel } from "./SearchPanel";
 
 type SidebarTab = "files" | "search";
-type RightPanelMode = "ai" | "preview" | "api" | "database" | "env" | "build" | "deploy";
+type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" | "build" | "deploy";
 
 export function WorkspaceView() {
   const {
@@ -806,6 +808,20 @@ export function WorkspaceView() {
             </button>
             <button
               type="button"
+              aria-pressed={rightPanelMode === "visual"}
+              onClick={() => handleRightPanelModeChange("visual")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "visual"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <MousePointerClick className="h-3 w-3" />
+              Visual
+            </button>
+            <button
+              type="button"
               aria-pressed={rightPanelMode === "api"}
               onClick={() => handleRightPanelModeChange("api")}
               className={
@@ -1127,6 +1143,55 @@ export function WorkspaceView() {
               }}
             />
           </div>
+        ) : rightPanelMode === "visual" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[760px] xl:border-t-0 xl:border-l">
+            <VisualEditorPanel
+              projectId={activeProject.id}
+              files={runtimeFiles}
+              status={runtimeStatus}
+              compatibility={runtimeCompatibility}
+              gatewayReachable={gatewayHealth.online}
+              viewport={viewport}
+              isBusy={isRuntimeBusy}
+              errorDiagnostics={runtimeDiagnostics.filter(
+                (d) => d.severity === "error"
+              )}
+              onViewportChange={handleViewportChange}
+              onStart={(mode) => void handleStartRuntime(mode)}
+              onStop={() => void handleStopRuntime()}
+              onRestart={() => void handleRestartRuntime()}
+              onRestartService={(svc) => void handleRestartService(svc)}
+              onBrowserDiagnostic={handleBrowserDiagnostic}
+              onFixWithAI={handleFixWithAI}
+              onApplyFileChange={async (filePath, nextContent) => {
+                await updateFile(activeProject.id, filePath, nextContent);
+                setDrafts((prev) => {
+                  if (prev[filePath] === undefined) return prev;
+                  const next = { ...prev };
+                  delete next[filePath];
+                  return next;
+                });
+                await syncRunningRuntime(
+                  activeProject.id,
+                  [{ path: filePath, content: nextContent }],
+                  []
+                );
+              }}
+              onJumpToSource={(filePath, line) => handleJumpToMatch(filePath, line)}
+              onOpenDiffViewer={(plan) => {
+                setActiveDiffTarget({
+                  path: plan.filePath,
+                  action: "update",
+                  oldContent: plan.originalContent,
+                  newContent: plan.updatedContent,
+                  rationale: plan.summary,
+                  source: "history",
+                  sourceLabel: "Visual Editor",
+                  recordId: `visual-${plan.updatedHash}`,
+                });
+              }}
+            />
+          </div>
         ) : rightPanelMode === "preview" ? (
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <LivePreviewPanel
@@ -1145,6 +1210,7 @@ export function WorkspaceView() {
               onRestartService={(svc) => void handleRestartService(svc)}
               onBrowserDiagnostic={handleBrowserDiagnostic}
               onFixWithAI={handleFixWithAI}
+              onOpenVisualEditor={() => handleRightPanelModeChange("visual")}
             />
           </div>
         ) : rightPanelMode === "api" ? (

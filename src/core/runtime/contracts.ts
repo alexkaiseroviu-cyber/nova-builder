@@ -23,7 +23,7 @@ export type RuntimeServiceType =
   | "dependency"
   | "proxy";
 
-export type PreviewViewport = "desktop" | "mobile" | "full";
+export type PreviewViewport = "desktop" | "tablet" | "mobile" | "full";
 
 export type RuntimeDiagnosticSeverity = "error" | "warning" | "info";
 
@@ -261,7 +261,7 @@ export interface ProjectRuntimePreferences {
   mode?: RuntimeMode;
   autoReload?: boolean;
   viewport?: PreviewViewport;
-  lastRightPanel?: "preview" | "ai" | "split" | "api" | "database" | "env" | "build" | "deploy";
+  lastRightPanel?: "preview" | "ai" | "split" | "api" | "database" | "env" | "build" | "deploy" | "visual";
   consoleOpen?: boolean;
 }
 

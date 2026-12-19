@@ -60,7 +60,7 @@ describe("IndexedDB persistence & project lifecycle", () => {
     ).toBe("export const VERSION = 1;");
 
     const reloadedSettings = await settings2.loadSettings();
-    expect(reloadedSettings.defaultAIProviderId).toBe("ollama-local");
+    expect(reloadedSettings.defaultAIProviderId).toBe("ollama");
     expect(reloadedSettings.defaultAIModel).toBe("qwen2.5-coder:14b");
     expect(reloadedSettings.editorFontSize).toBe(15);
 

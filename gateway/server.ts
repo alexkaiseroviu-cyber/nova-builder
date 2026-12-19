@@ -1,0 +1,433 @@
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import {
+  type AICompletionMessage,
+  type AICompletionRequest,
+  type AIProviderConfig,
+  type GenericHttpProviderConfig,
+  NovaProviderError,
+  type NovaStreamEvent,
+} from "../src/core/ai/contracts.js";
+import { createDefaultServerProviderRegistry } from "./adapters/createDefaultAdapters.js";
+import { normalizeThrownError } from "./errors.js";
+import type { GatewayRuntimeContext, ServerProviderRegistry } from "./registry.js";
+import type { DnsLookupFn } from "./ssrfGuard.js";
+
+export interface GatewayServerOptions {
+  host?: string;
+  port?: number;
+  env?: Record<string, string | undefined>;
+  fetchImpl?: typeof fetch;
+  dnsLookup?: DnsLookupFn;
+  registry?: ServerProviderRegistry;
+  allowedOrigins?: string[];
+  maxBodyBytes?: number;
+}
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+];
+
+const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
+const FORBIDDEN_SECRET_KEYS = new Set(["apikey", "api_key", "secret", "token"]);
+
+function parseAllowedOrigins(
+  explicit: string[] | undefined,
+  env: Record<string, string | undefined>
+): Set<string> {
+  if (explicit && explicit.length > 0) {
+    return new Set(explicit.map((o) => o.trim()).filter(Boolean));
+  }
+  const fromEnv = env.NOVA_GATEWAY_ALLOWED_ORIGINS;
+  if (fromEnv && fromEnv.trim()) {
+    return new Set(
+      fromEnv
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean)
+    );
+  }
+  return new Set(DEFAULT_ALLOWED_ORIGINS);
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  if (res.writableEnded) return;
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(payload));
+}
+
+async function readJsonBody(
+  req: IncomingMessage,
+  maxBytes: number
+): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw new NovaProviderError({
+        category: "invalid_request",
+        providerId: "gateway",
+        statusCode: 413,
+        retryable: false,
+        message: `Request body exceeds maximum allowed size (${maxBytes} bytes).`,
+      });
+    }
+    chunks.push(buf);
+  }
+
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return {};
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId: "gateway",
+      statusCode: 400,
+      retryable: false,
+      message: "Request body must be valid JSON.",
+    });
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId: "gateway",
+      statusCode: 400,
+      retryable: false,
+      message: "Request body must be a JSON object.",
+    });
+  }
+
+  const record = parsed as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (FORBIDDEN_SECRET_KEYS.has(key.toLowerCase())) {
+      throw new NovaProviderError({
+        category: "invalid_request",
+        providerId: "gateway",
+        statusCode: 400,
+        retryable: false,
+        message:
+          "API keys and secrets must not be sent from the browser. Configure credentials in the local gateway .env file.",
+      });
+    }
+  }
+
+  return record;
+}
+
+function validateMessages(raw: unknown, providerId: string): AICompletionMessage[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId,
+      statusCode: 400,
+      retryable: false,
+      message: "messages must be a non-empty array.",
+    });
+  }
+  const result: AICompletionMessage[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") {
+      throw new NovaProviderError({
+        category: "invalid_request",
+        providerId,
+        statusCode: 400,
+        retryable: false,
+        message: "Each message must be an object with role and content.",
+      });
+    }
+    const { role, content } = item as { role?: unknown; content?: unknown };
+    if (
+      (role !== "system" && role !== "user" && role !== "assistant") ||
+      typeof content !== "string"
+    ) {
+      throw new NovaProviderError({
+        category: "invalid_request",
+        providerId,
+        statusCode: 400,
+        retryable: false,
+        message:
+          'Each message must have role ("system" | "user" | "assistant") and string content.',
+      });
+    }
+    result.push({ role, content });
+  }
+  return result;
+}
+
+function parseCompletionRequest(
+  body: Record<string, unknown>
+): AICompletionRequest {
+  const providerId =
+    typeof body.providerId === "string" ? body.providerId.trim() : "";
+  const model = typeof body.model === "string" ? body.model.trim() : "";
+  if (!providerId) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId: "gateway",
+      statusCode: 400,
+      retryable: false,
+      message: "providerId is required.",
+    });
+  }
+  if (!model) {
+    throw new NovaProviderError({
+      category: "invalid_request",
+      providerId,
+      statusCode: 400,
+      retryable: false,
+      message: "model is required.",
+    });
+  }
+
+  const messages = validateMessages(body.messages, providerId);
+  const timeoutMs =
+    typeof body.timeoutMs === "number" && Number.isFinite(body.timeoutMs)
+      ? Math.min(180_000, Math.max(1_000, Math.round(body.timeoutMs)))
+      : undefined;
+
+  return {
+    providerId,
+    model,
+    messages,
+    temperature:
+      typeof body.temperature === "number" ? body.temperature : undefined,
+    maxTokens:
+      typeof body.maxTokens === "number" ? Math.round(body.maxTokens) : undefined,
+    baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : undefined,
+    timeoutMs,
+    genericHttp: body.genericHttp as GenericHttpProviderConfig | undefined,
+  };
+}
+
+export function createGatewayServer(options: GatewayServerOptions = {}): {
+  server: Server;
+  registry: ServerProviderRegistry;
+} {
+  const env = options.env ?? process.env;
+  const host = options.host ?? env.NOVA_GATEWAY_HOST ?? "127.0.0.1";
+  const port = options.port ?? Number(env.NOVA_GATEWAY_PORT ?? 8787);
+  const registry = options.registry ?? createDefaultServerProviderRegistry();
+  const allowedOrigins = parseAllowedOrigins(options.allowedOrigins, env);
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+
+  const ctx: GatewayRuntimeContext = {
+    env,
+    fetchImpl: options.fetchImpl ?? fetch,
+    dnsLookup: options.dnsLookup,
+    gatewayHost: host,
+    gatewayPort: port,
+  };
+
+  const server = createServer((req, res) => {
+    void handleRequest(req, res);
+  });
+
+  async function handleRequest(
+    req: IncomingMessage,
+    res: ServerResponse
+  ): Promise<void> {
+    const origin = req.headers.origin;
+    if (origin) {
+      if (!allowedOrigins.has(origin)) {
+        sendJson(res, 403, {
+          error: {
+            category: "invalid_request",
+            providerId: "gateway",
+            statusCode: 403,
+            retryable: false,
+            message: `Origin "${origin}" is not allowed by the local NOVA gateway.`,
+          },
+        });
+        return;
+      }
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    }
+
+    if (req.method === "OPTIONS") {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
+    const url = new URL(req.url ?? "/", `http://${host}:${port}`);
+    const pathname = url.pathname;
+
+    try {
+      if (req.method === "GET" && pathname === "/api/health") {
+        sendJson(res, 200, {
+          status: "ok",
+          service: "nova-builder-ai-gateway",
+          version: "0.2.0",
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (req.method === "GET" && pathname === "/api/ai/providers") {
+        sendJson(res, 200, {
+          providers: registry.discoverCapabilities(ctx),
+        });
+        return;
+      }
+
+      const testMatch = pathname.match(/^\/api\/ai\/providers\/([^/]+)\/test$/);
+      if (req.method === "POST" && testMatch?.[1]) {
+        const providerId = decodeURIComponent(testMatch[1]);
+        const adapter = registry.get(providerId);
+        if (!adapter) {
+          sendJson(res, 404, {
+            error: {
+              category: "configuration_error",
+              providerId,
+              statusCode: 404,
+              retryable: false,
+              message: `Unknown AI provider "${providerId}".`,
+            },
+          });
+          return;
+        }
+
+        const body = await readJsonBody(req, maxBodyBytes);
+        const config: AIProviderConfig = {
+          providerId,
+          model: typeof body.model === "string" ? body.model : "",
+          baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : undefined,
+          timeoutMs:
+            typeof body.timeoutMs === "number" ? body.timeoutMs : undefined,
+          genericHttp: body.genericHttp as GenericHttpProviderConfig | undefined,
+        };
+
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+
+        const result = await adapter.testConnection(
+          config,
+          ctx,
+          controller.signal
+        );
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/ai/generate") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const completionReq = parseCompletionRequest(body);
+        const adapter = registry.get(completionReq.providerId);
+        if (!adapter) {
+          sendJson(res, 404, {
+            error: {
+              category: "configuration_error",
+              providerId: completionReq.providerId,
+              statusCode: 404,
+              retryable: false,
+              message: `Unknown AI provider "${completionReq.providerId}".`,
+            },
+          });
+          return;
+        }
+
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+
+        const response = await adapter.generate(
+          completionReq,
+          ctx,
+          controller.signal
+        );
+        sendJson(res, 200, response);
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/ai/stream") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const completionReq = parseCompletionRequest(body);
+        const adapter = registry.get(completionReq.providerId);
+        if (!adapter) {
+          sendJson(res, 404, {
+            error: {
+              category: "configuration_error",
+              providerId: completionReq.providerId,
+              statusCode: 404,
+              retryable: false,
+              message: `Unknown AI provider "${completionReq.providerId}".`,
+            },
+          });
+          return;
+        }
+
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+        res.flushHeaders?.();
+
+        const controller = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) controller.abort();
+        });
+
+        const emit = (event: NovaStreamEvent) => {
+          if (res.writableEnded || controller.signal.aborted) return;
+          res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        };
+
+        await adapter.stream(completionReq, ctx, emit, controller.signal);
+
+        if (!res.writableEnded) {
+          res.end();
+        }
+        return;
+      }
+
+      sendJson(res, 404, {
+        error: {
+          category: "invalid_request",
+          providerId: "gateway",
+          statusCode: 404,
+          retryable: false,
+          message: `Route not found: ${req.method} ${pathname}`,
+        },
+      });
+    } catch (err) {
+      const normalized = normalizeThrownError("gateway", err, env);
+      const status =
+        normalized.statusCode ??
+        (normalized.category === "invalid_request"
+          ? 400
+          : normalized.category === "missing_credential" ||
+              normalized.category === "authentication_error"
+            ? 401
+            : normalized.category === "rate_limit"
+              ? 429
+              : normalized.category === "timeout"
+                ? 504
+                : 502);
+      sendJson(res, status, { error: normalized.toJSON() });
+    }
+  }
+
+  return { server, registry };
+}

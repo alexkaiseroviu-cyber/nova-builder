@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultAIProviderRegistry } from "../core/ai/builtinDescriptors";
 import {
   type AIProviderAdapter,
-  ProviderNotImplementedError,
+  NovaProviderError,
 } from "../core/ai/contracts";
 import { DuplicateProviderError } from "../core/ai/registry";
 import { createDefaultDeploymentConnectorRegistry } from "../core/deployment/builtinDescriptors";
@@ -11,24 +11,23 @@ import { ProjectService } from "../core/projects/projectService";
 import { MemoryStorageAdapter } from "../core/storage/memoryAdapter";
 
 describe("AIProviderRegistry & capability discovery", () => {
-  it("registers all 5 default provider contracts and reports honest Phase 1 status", async () => {
+  it("registers all 5 default providers and reports honest offline status when gateway is not running", async () => {
     const registry = createDefaultAIProviderRegistry();
     const reports = registry.discoverCapabilities();
 
     expect(reports.map((r) => r.id)).toEqual([
       "openai",
       "anthropic",
-      "google-gemini",
-      "ollama-local",
+      "gemini",
+      "ollama",
       "generic-http",
     ]);
 
     for (const report of reports) {
-      expect(report.status.availability).toBe("contract-only");
-      expect(report.status.plannedPhase).toBe("Phase 2");
+      expect(report.status.availability).toBe("gateway-offline");
     }
 
-    const ollama = registry.get("ollama-local");
+    const ollama = registry.get("ollama");
     expect(ollama?.capabilities.localExecution).toBe(true);
     expect(ollama?.capabilities.notes.toLowerCase()).toContain("hardware");
 
@@ -39,14 +38,15 @@ describe("AIProviderRegistry & capability discovery", () => {
       model: "gpt-4.1",
     });
     expect(connResult.ok).toBe(false);
-    expect(connResult.availability).toBe("contract-only");
+    expect(connResult.availability).toBe("gateway-offline");
 
     await expect(
-      openai!.generate(
-        { model: "gpt-4.1", messages: [{ role: "user", content: "hi" }] },
-        { providerId: "openai", model: "gpt-4.1" }
-      )
-    ).rejects.toThrow(ProviderNotImplementedError);
+      openai!.generate({
+        providerId: "openai",
+        model: "gpt-4.1",
+        messages: [{ role: "user", content: "hi" }],
+      })
+    ).rejects.toThrow(NovaProviderError);
   });
 
   it("supports custom adapter registration and blocks duplicate IDs", () => {
@@ -63,12 +63,14 @@ describe("AIProviderRegistry & capability discovery", () => {
         vision: false,
         localExecution: true,
         requiresApiKey: false,
+        supportsCustomEndpoint: true,
+        supportsModelDiscovery: false,
         notes: "Test custom adapter",
       },
       getStatus: () => ({
         providerId: "custom-lab",
         availability: "ready",
-        plannedPhase: "Custom",
+        credentialConfigured: true,
         summary: "Ready",
       }),
       testConnection: async () => ({

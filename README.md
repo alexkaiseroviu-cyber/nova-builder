@@ -2,60 +2,56 @@
 
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
-> **Current Status:** Phase 0 (Repository Audit & Architecture) and Phase 1 (Platform Foundation) are complete and verified.
+> **Current Status:** Phase 0 (Repository Audit & Architecture), Phase 1 (Platform Foundation), and **Phase 2 (AI Provider Engine)** are complete and verified.
 
 ## Core Ownership Principles
 
 - **Portable & User-Owned:** Projects and generated source files live in local-first browser storage (IndexedDB) and can be exported at any time as portable JSON bundles.
-- **Pluggable AI:** AI providers are isolated behind typed `AIProviderAdapter` contracts and registered through `AIProviderRegistry` (no single-vendor coupling).
-- **Optional Hosting:** Deployment targets are optional connectors registered through `DeploymentConnectorRegistry`. Self-hosted/portable export is a first-class target.
-- **Honest Capabilities:** Phase 1 registers typed AI and deployment contracts without faking live AI responses or cloud deployments.
+- **Pluggable AI via Optional Local Gateway:** Real provider adapters (OpenAI, Anthropic, Google Gemini, Ollama/Local, Generic HTTP) run inside a lightweight Node.js + TypeScript gateway (`gateway/`), keeping API keys out of browser JavaScript and IndexedDB.
+- **Optional Hosting:** Deployment targets are optional connectors registered through `DeploymentConnectorRegistry`. Self-hosted/portable export works today.
+- **Honest Capabilities:** No fabricated AI responses or simulated connection tests; provider availability and gateway online/offline status are reported honestly.
 
 ## Technology Stack
 
-- **UI & Build:** React 19 + TypeScript (strict) + Vite 6 + Tailwind CSS v4 + Lucide Icons
-- **Persistence:** IndexedDB (`IndexedDBStorageAdapter`) behind an explicit `NovaStorageAdapter` interface, with `MemoryStorageAdapter` for deterministic testing and fallback
-- **Quality & Testing:** Vitest + React Testing Library + `fake-indexeddb` + jsdom + ESLint 9 (flat config) + `tsc --noEmit`
-- **CI:** GitHub Actions (`.github/workflows/ci.yml`)
+- **Frontend:** React 19 + TypeScript (strict) + Vite 6 + Tailwind CSS v4 + Lucide Icons
+- **Local AI Gateway:** Node.js (`node:http`) + TypeScript (`tsconfig.gateway.json`), SSE streaming, AbortController timeouts/cancellation, SSRF guard
+- **Persistence:** IndexedDB (`IndexedDBStorageAdapter`) behind `NovaStorageAdapter`, with `MemoryStorageAdapter` for tests/fallback
+- **Quality & Testing:** Vitest + React Testing Library + `fake-indexeddb` + jsdom + ESLint 9 flat config + GitHub Actions CI
 
 ## Setup & Commands
 
 Requires Node.js 20+ (verified on Node 24.22 / npm 11.21) and npm.
 
 ```bash
-# Install dependencies
+# 1. Install dependencies
 npm install
 
-# Start local development server
-npm run dev
+# 2. Optional: configure server-side AI provider keys for the local gateway
+cp .env.example .env
+# Edit .env with only the provider keys you plan to use (never commit .env)
 
-# Type-check (strict mode)
-npm run typecheck
+# 3. Run both frontend (Vite) and local AI gateway together
+npm run dev:all
 
-# Lint (ESLint flat config)
-npm run lint
+# Or run them separately:
+npm run dev           # Vite frontend only (http://localhost:5173)
+npm run dev:gateway   # Local Node AI gateway only (http://127.0.0.1:8787)
 
-# Run automated unit, persistence, and UI tests
-npm test
-
-# Build production bundle (runs typecheck + vite build)
-npm run build
-
-# Preview production build locally
-npm run preview
+# Quality & Verification
+npm run typecheck     # Type-check web + gateway (strict mode)
+npm run lint          # ESLint 9 flat config across src/ and gateway/
+npm test              # Run all 30 Vitest automated tests (no real API keys needed)
+npm run build         # Build production web bundle (dist/) + gateway (dist-gateway/)
+npm run start:gateway # Run compiled production gateway
+npm run preview       # Preview compiled web bundle
 ```
-
-## What Works Today (Phase 1)
-
-- **Projects Dashboard:** Create projects from starter templates (`React Web App`, `Blank TypeScript App`, `Full-Stack API Starter`), search and filter projects, open into workspace, rename, and delete with explicit confirmation.
-- **Local-First Persistence:** Projects, files, edits, and platform settings persist in browser IndexedDB across reloads.
-- **Workspace Foundation:** Interactive project file tree (browse, create, rename, delete files with confirmation), line-numbered code editor with dirty tracking and `Ctrl/Cmd+S` save, portable JSON project export, and an honest AI/Deployment contracts status panel.
-- **Settings Foundation:** Configure default AI provider, preferred model identifier, local inference endpoint, default deployment connector, and editor font size; inspect storage backend diagnostics and live registry capability reports.
-- **Typed Integration Registries:** `AIProviderRegistry` (OpenAI, Anthropic, Google Gemini, Ollama/Local, Generic HTTP) and `DeploymentConnectorRegistry` (Self-Hosted/Export, Vercel, Netlify, Cloudflare).
 
 ## Documentation
 
-- [`docs/PHASE-0-AUDIT.md`](docs/PHASE-0-AUDIT.md) — Initial repository audit and infrastructure decisions
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Modular monolith architecture, boundaries, and contracts
-- [`docs/PHASE-1-IMPLEMENTATION.md`](docs/PHASE-1-IMPLEMENTATION.md) — Detailed Phase 1 implementation record, tests, and known limitations
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Full 12-phase roadmap (Phase 0 through Phase 11) and current status
+- [`docs/PHASE-0-AUDIT.md`](docs/PHASE-0-AUDIT.md) — Initial repository audit and stack selection
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Modular monolith + optional local gateway architecture
+- [`docs/PHASE-1-IMPLEMENTATION.md`](docs/PHASE-1-IMPLEMENTATION.md) — Phase 1 platform foundation report
+- [`docs/PHASE-2-AI-PROVIDER-ENGINE.md`](docs/PHASE-2-AI-PROVIDER-ENGINE.md) — Phase 2 AI Provider Engine implementation report
+- [`docs/AI-PROVIDERS.md`](docs/AI-PROVIDERS.md) — Provider setup, streaming contract, and adding new adapters
+- [`docs/SECURITY-CREDENTIALS.md`](docs/SECURITY-CREDENTIALS.md) — Credential isolation, SSRF protection, and threat model
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Full 12-phase roadmap (Phase 0 through Phase 11)

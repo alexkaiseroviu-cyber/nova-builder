@@ -125,13 +125,13 @@ export function DashboardView() {
         <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
             <Cpu className="h-4 w-4 text-indigo-400" />
-            AI Provider Contracts
+            AI Provider Engine
           </div>
           <p className="mt-1.5 text-sm font-semibold text-white">
             {aiCount} Providers Registered
           </p>
           <p className="mt-0.5 text-xs text-slate-400">
-            Typed registry ready · Live adapters in Phase 2
+            5 live gateway adapters · Local & cloud
           </p>
         </div>
 

@@ -4,8 +4,8 @@
 | --- | --- | --- | --- |
 | **Phase 0** | Repository Audit & Architecture | **Completed** | Repo audited, TypeScript/React/Vite/Tailwind/IndexedDB/Vitest stack chosen, core boundaries and contracts defined. |
 | **Phase 1** | Platform Foundation | **Completed** | Working Dashboard, Project CRUD with IndexedDB persistence, Workspace (file tree + code editor + export), Settings, AI & Deployment registries, Error handling, Tests, CI, and Docs. |
-| **Phase 2** | AI Provider Engine | **Next** | Implement real provider adapters (OpenAI, Anthropic, Google Gemini, Ollama/Local, Generic HTTP), secure credential handling, connection testing, streaming, timeouts, and graceful error handling. |
-| **Phase 3** | Prompt Orchestration & Application Generation | Planned | Interpret natural-language requests, plan project structure, apply incremental file edits, preserve context, and track generation history with rollback. |
+| **Phase 2** | AI Provider Engine | **Completed** | Lightweight Node.js local gateway, 5 real provider adapters (OpenAI, Anthropic, Google Gemini, Ollama, Generic HTTP with SSRF guard), normalized 10-category error model, SSE streaming with cancellation & timeouts, Settings connection testing & live streaming playground, 30 automated tests. |
+| **Phase 3** | Prompt Orchestration & Application Generation | **Next** | Interpret natural-language requests, plan project structure, generate & apply incremental file diffs safely, preserve project context, and track generation history with rollback. |
 | **Phase 4** | Filesystem & Code Editor | Planned | Upgrade editor to Monaco or CodeMirror with syntax highlighting, multi-file search, code formatting, and richer file tree operations. |
 | **Phase 5** | Local Runtime & Live Preview | Planned | Isolated local execution environment for generated apps, real preview output, runtime error capture, and live reload. |
 | **Phase 6** | Full-Stack Generation | Planned | Backend route generation, database adapters, authentication templates, environment config, and service connectors. |

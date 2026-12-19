@@ -5,6 +5,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { AIProviderCapabilityReport } from "../core/ai/contracts";
+import type { GatewayHealth } from "../core/ai/gatewayClient";
 import type { CreateProjectInput, Project } from "../core/projects/models";
 import { type AppSettings, DEFAULT_APP_SETTINGS } from "../core/settings/models";
 import {
@@ -35,6 +37,13 @@ export function AppProvider({ children, services }: AppProviderProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [gatewayHealth, setGatewayHealth] = useState<GatewayHealth>({
+    online: false,
+    message: "Checking local AI gateway...",
+  });
+  const [providerReports, setProviderReports] = useState<
+    AIProviderCapabilityReport[]
+  >(() => resolvedServices.aiRegistry.discoverCapabilities());
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +51,21 @@ export function AppProvider({ children, services }: AppProviderProps) {
     () => projects.find((p) => p.id === activeProjectId) ?? null,
     [projects, activeProjectId]
   );
+
+  const refreshGatewayStatus = useCallback(async () => {
+    const health = await resolvedServices.gatewayClient.checkHealth();
+    setGatewayHealth(health);
+    if (health.online) {
+      try {
+        const live = await resolvedServices.gatewayClient.listProviders();
+        setProviderReports(live);
+        return;
+      } catch {
+        // Fallback to local descriptors below
+      }
+    }
+    setProviderReports(resolvedServices.aiRegistry.discoverCapabilities());
+  }, [resolvedServices]);
 
   const refreshProjects = useCallback(async () => {
     setError(null);
@@ -76,12 +100,15 @@ export function AppProvider({ children, services }: AppProviderProps) {
           setIsLoading(false);
         }
       }
+      if (!cancelled) {
+        await refreshGatewayStatus();
+      }
     }
     void bootstrap();
     return () => {
       cancelled = true;
     };
-  }, [resolvedServices]);
+  }, [resolvedServices, refreshGatewayStatus]);
 
   const syncUpdatedProject = useCallback((updated: Project) => {
     setProjects((prev) => {
@@ -239,6 +266,10 @@ export function AppProvider({ children, services }: AppProviderProps) {
     backendInfo: resolvedServices.storage.backendInfo,
     aiRegistry: resolvedServices.aiRegistry,
     deploymentRegistry: resolvedServices.deploymentRegistry,
+    gatewayClient: resolvedServices.gatewayClient,
+    gatewayHealth,
+    providerReports,
+    refreshGatewayStatus,
     isLoading,
     error,
     clearError: () => setError(null),

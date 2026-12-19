@@ -1,10 +1,15 @@
-import { Cpu, Rocket, Settings2 } from "lucide-react";
+import { Cpu, Rocket, Server, Settings2 } from "lucide-react";
 import { useApp } from "../../state/appServices";
 
 export function CapabilitiesPanel() {
-  const { aiRegistry, deploymentRegistry, settings, setView } = useApp();
+  const {
+    providerReports,
+    gatewayHealth,
+    deploymentRegistry,
+    settings,
+    setView,
+  } = useApp();
 
-  const aiReports = aiRegistry.discoverCapabilities();
   const deployReports = deploymentRegistry.discoverCapabilities();
 
   return (
@@ -14,7 +19,7 @@ export function CapabilitiesPanel() {
     >
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
         <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-          AI &amp; Deployment Contracts
+          AI Engine &amp; Deployment
         </span>
         <button
           type="button"
@@ -27,18 +32,34 @@ export function CapabilitiesPanel() {
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
+        <div
+          className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+            gatewayHealth.online
+              ? "border-emerald-500/30 bg-emerald-950/30 text-emerald-200"
+              : "border-amber-500/30 bg-amber-950/30 text-amber-200"
+          }`}
+        >
+          <Server className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            {gatewayHealth.online
+              ? "Local AI Gateway Online"
+              : "Gateway Offline (run npm run dev:gateway)"}
+          </span>
+        </div>
+
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
             <Cpu className="h-4 w-4 text-indigo-400" />
-            AI Providers ({aiReports.length})
+            AI Providers ({providerReports.length})
           </div>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-            Phase 1 defines typed provider interfaces and discovery. Live model
-            inference and prompt orchestration arrive in Phases 2–3.
+            Phase 2 live adapters run via the local Node gateway. Test
+            connections or stream prompts in Settings.
           </p>
           <ul className="mt-2.5 space-y-2">
-            {aiReports.map((provider) => {
+            {providerReports.map((provider) => {
               const isDefault = provider.id === settings.defaultAIProviderId;
+              const isReady = provider.status.availability === "ready";
               return (
                 <li
                   key={provider.id}
@@ -52,11 +73,15 @@ export function CapabilitiesPanel() {
                     <span className="font-medium text-slate-100">
                       {provider.name}
                     </span>
-                    {isDefault && (
-                      <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                        Default
-                      </span>
-                    )}
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                        isReady
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-slate-800 text-amber-300"
+                      }`}
+                    >
+                      {isDefault ? "Default" : provider.status.availability}
+                    </span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-400">
                     {provider.status.summary}

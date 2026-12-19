@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 import { createDefaultAIProviderRegistry } from "../core/ai/builtinDescriptors";
+import type { AIProviderCapabilityReport } from "../core/ai/contracts";
+import { GatewayAIClient, type GatewayHealth } from "../core/ai/gatewayClient";
 import type { AIProviderRegistry } from "../core/ai/registry";
 import { createDefaultDeploymentConnectorRegistry } from "../core/deployment/builtinDescriptors";
 import type { DeploymentConnectorRegistry } from "../core/deployment/registry";
@@ -18,6 +20,7 @@ export interface AppServices {
   settingsService: SettingsService;
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
+  gatewayClient: GatewayAIClient;
 }
 
 export interface AppContextValue {
@@ -29,6 +32,10 @@ export interface AppContextValue {
   backendInfo: StorageBackendInfo;
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
+  gatewayClient: GatewayAIClient;
+  gatewayHealth: GatewayHealth;
+  providerReports: AIProviderCapabilityReport[];
+  refreshGatewayStatus: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
   clearError: () => void;
@@ -48,7 +55,10 @@ export interface AppContextValue {
 
 export const AppContext = createContext<AppContextValue | null>(null);
 
-export function createAppServices(storage?: NovaStorageAdapter): AppServices {
+export function createAppServices(
+  storage?: NovaStorageAdapter,
+  gatewayClient?: GatewayAIClient
+): AppServices {
   const resolvedStorage = storage ?? createDefaultStorage();
   return {
     storage: resolvedStorage,
@@ -56,6 +66,7 @@ export function createAppServices(storage?: NovaStorageAdapter): AppServices {
     settingsService: new SettingsService(resolvedStorage),
     aiRegistry: createDefaultAIProviderRegistry(),
     deploymentRegistry: createDefaultDeploymentConnectorRegistry(),
+    gatewayClient: gatewayClient ?? new GatewayAIClient(),
   };
 }
 

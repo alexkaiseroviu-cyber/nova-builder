@@ -1,5 +1,6 @@
 import { ApiExplorerPanel } from "./ApiExplorerPanel";
 import { DatabaseSchemaPanel } from "./DatabaseSchemaPanel";
+import { BuildDeployPanel } from "./BuildDeployPanel";
 import { EnvAndDepsPanel } from "./EnvAndDepsPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -7,6 +8,8 @@ import {
   Download,
   Eye,
   FolderTree,
+  Hammer,
+  Rocket,
   Pencil,
   Play,
   RotateCw,
@@ -57,7 +60,7 @@ import {
 import { SearchPanel } from "./SearchPanel";
 
 type SidebarTab = "files" | "search";
-type RightPanelMode = "ai" | "preview" | "api" | "database" | "env";
+type RightPanelMode = "ai" | "preview" | "api" | "database" | "env" | "build" | "deploy";
 
 export function WorkspaceView() {
   const {
@@ -824,6 +827,34 @@ export function WorkspaceView() {
               <Sliders className="h-3 w-3" />
               Env
             </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "build"}
+              onClick={() => handleRightPanelModeChange("build")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "build"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Hammer className="h-3 w-3" />
+              Build
+            </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "deploy"}
+              onClick={() => handleRightPanelModeChange("deploy")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "deploy"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Rocket className="h-3 w-3" />
+              Deploy
+            </button>
           </div>
 
           <button
@@ -1059,7 +1090,28 @@ export function WorkspaceView() {
         </div>
 
         {/* Right Pane: Live Preview / API Explorer / SQLite DB / Env & Deps / AI Builder */}
-        {rightPanelMode === "preview" ? (
+        {rightPanelMode === "build" || rightPanelMode === "deploy" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+            <BuildDeployPanel
+              mode={rightPanelMode}
+              projectId={activeProject.id}
+              projectName={activeProject.name}
+              files={activeProject.files.map((f) => ({
+                path: f.path,
+                content: drafts[f.path] ?? f.content,
+              }))}
+              compatibility={runtimeCompatibility}
+              gatewayReachable={gatewayHealth.online}
+              onRequestAiPrompt={(prompt) => {
+                setRepairPrompt({
+                  id: Date.now(),
+                  prompt,
+                });
+                handleRightPanelModeChange("ai");
+              }}
+            />
+          </div>
+        ) : rightPanelMode === "preview" ? (
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <LivePreviewPanel
               status={runtimeStatus}

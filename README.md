@@ -3,6 +3,7 @@
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
 > **Current Status:** Phases 0–4 merged, and **Phase 5 — Local Runtime Engine, Live Preview & Diagnostics** (isolated child-process web runtime on loopback, live preview iframe, live reload, structured diagnostics, and AI-assisted repair).
+- **Phase 7 — Production Build, Portable Export, Deployment Providers & Production Hardening** (`docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md`): Isolated child-process production builds (`frontend`, `backend`, `fullstack`), standards-compliant portable ZIP export with manifest verification and secret exclusion, server-side Vercel/Render/Cloudflare/Docker Compose providers, PostgreSQL adapter alongside SQLite, Workspace Build/Export/Deploy UI, bundle code-splitting, and 0 `npm audit` vulnerabilities.
 - **Phase 6 — Full-Stack Generation & Backend Runtime** (`docs/PHASE-6-FULLSTACK-RUNTIME.md`): Isolated Node.js/TypeScript backend runtime, unified `/api/*` preview proxy, real `node:sqlite` database & transactional migrations, `scrypt` authentication scaffolding, explicit `--ignore-scripts` dependency installation, secret-safe environment config, and full-stack AI repair.
 
 ## Core Ownership Principles

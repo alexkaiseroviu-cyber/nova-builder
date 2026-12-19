@@ -21,8 +21,12 @@
   "include": [
     "gateway/**/*.ts",
     "src/core/ai/contracts.ts",
+    "src/core/build/contracts.ts",
+    "src/core/export/contracts.ts",
+    "src/core/deployment/contracts.ts",
     "src/core/filesystem/pathValidation.ts",
     "src/core/fullstack/**/*.ts",
+    "src/core/projects/models.ts",
     "src/core/runtime/contracts.ts",
     "src/core/runtime/lifecycle.ts",
     "src/core/runtime/compatibility.ts",

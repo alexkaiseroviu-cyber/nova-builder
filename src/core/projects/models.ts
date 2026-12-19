@@ -2,8 +2,8 @@ import {
   PathValidationError,
   inferLanguageFromFilePath,
   validateRelativeFilePath,
-} from "../filesystem/pathValidation";
-import type { ProjectRuntimePreferences } from "../runtime/contracts";
+} from "../filesystem/pathValidation.js";
+import type { ProjectRuntimePreferences } from "../runtime/contracts.js";
 
 export type ProjectTemplateId = "blank-ts" | "react-web" | "fullstack-api" | "fullstack-app";
 
@@ -90,9 +90,9 @@ export function validateProjectDescription(rawDescription: string | undefined): 
 export function validateFilePath(rawPath: string): string {
   try {
     return validateRelativeFilePath(rawPath, { allowLeadingSlash: true });
-  } catch (err) {
+  } catch (err: unknown) {
     if (err instanceof PathValidationError) {
-      throw new ValidationError(err.message);
+      throw new ValidationError((err instanceof Error ? err.message : String(err)));
     }
     throw err;
   }

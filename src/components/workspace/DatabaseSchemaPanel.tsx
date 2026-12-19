@@ -43,6 +43,41 @@ export function DatabaseSchemaPanel({
   const [isApplying, setIsApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [dbEngine, setDbEngine] = useState<"sqlite" | "postgresql">("sqlite");
+  const [pgHealth, setPgHealth] = useState<{
+    ok: boolean;
+    maskedTarget: string;
+    serverVersion: string | null;
+    databaseName: string | null;
+    error: string | null;
+  } | null>(null);
+
+  const checkPostgresHealth = useCallback(async () => {
+    if (!gatewayReachable) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/database/postgres/health", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        maskedTarget: string;
+        serverVersion: string | null;
+        databaseName: string | null;
+        error: string | null;
+      };
+      setPgHealth(data);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to check PostgreSQL status."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [gatewayReachable]);
 
   const loadDatabase = useCallback(async () => {
     if (!gatewayReachable) return;
@@ -63,8 +98,12 @@ export function DatabaseSchemaPanel({
   }, [files, gatewayReachable, projectId, runtimeClient]);
 
   useEffect(() => {
-    void loadDatabase();
-  }, [loadDatabase]);
+    if (dbEngine === "sqlite") {
+      void loadDatabase();
+    } else {
+      void checkPostgresHealth();
+    }
+  }, [dbEngine, loadDatabase, checkPostgresHealth]);
 
   const handleApplyMigrations = async () => {
     if (!gatewayReachable || isApplying) return;
@@ -113,6 +152,15 @@ export function DatabaseSchemaPanel({
       <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/70 px-3 py-2">
         <div className="flex items-center gap-2">
           <Database className="h-4 w-4 text-emerald-400" />
+          <select
+            aria-label="Database engine"
+            value={dbEngine}
+            onChange={(e) => setDbEngine(e.target.value as "sqlite" | "postgresql")}
+            className="ml-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-200"
+          >
+            <option value="sqlite">SQLite (Local)</option>
+            <option value="postgresql">PostgreSQL</option>
+          </select>
           <span className="text-xs font-semibold text-white">SQLite Database</span>
           {inspection && (
             <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
@@ -152,7 +200,38 @@ export function DatabaseSchemaPanel({
           </div>
         )}
 
-        {error && (
+        {dbEngine === "postgresql" && (
+        <div className="mb-3 rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-white">PostgreSQL Connection</span>
+            <span
+              className={
+                "rounded px-1.5 py-0.5 text-[10px] font-medium " +
+                (pgHealth?.ok
+                  ? "bg-emerald-950 text-emerald-300"
+                  : "bg-amber-950 text-amber-300")
+              }
+            >
+              {pgHealth?.ok ? "Connected" : "Not Connected"}
+            </span>
+          </div>
+          <div className="mt-1 text-slate-300">
+            Target: <code>{pgHealth?.maskedTarget ?? "Configure DATABASE_URL in gateway .env"}</code>
+          </div>
+          {pgHealth?.serverVersion && (
+            <div className="mt-0.5 text-emerald-300">
+              {pgHealth.serverVersion} ({pgHealth.databaseName})
+            </div>
+          )}
+          {pgHealth?.error && (
+            <div className="mt-1 text-amber-300">{pgHealth.error}</div>
+          )}
+          <p className="mt-1.5 text-[10px] text-slate-400">
+            Set <code>DATABASE_URL=postgresql://user:pass@host:5432/db</code> in your local gateway <code>.env</code>. Credentials are never stored in browser storage or exported.
+          </p>
+        </div>
+      )}
+      {error && (
           <div className="rounded-lg border border-rose-500/40 bg-rose-950/50 p-2.5 text-xs text-rose-200">
             {error}
           </div>

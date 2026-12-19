@@ -7,6 +7,8 @@ import {
 } from "react";
 import type { AIProviderCapabilityReport } from "../core/ai/contracts";
 import type { GatewayHealth } from "../core/ai/gatewayClient";
+import type { GenerationRecord, GenerationRequest } from "../core/generation/models";
+import type { GeneratePlanCallbacks } from "../core/generation/orchestrator";
 import type { CreateProjectInput, Project } from "../core/projects/models";
 import { type AppSettings, DEFAULT_APP_SETTINGS } from "../core/settings/models";
 import {
@@ -257,6 +259,55 @@ export function AppProvider({ children, services }: AppProviderProps) {
     return updated;
   }, [resolvedServices]);
 
+  const listGenerationHistory = useCallback(
+    async (projectId: string): Promise<GenerationRecord[]> => {
+      return resolvedServices.generationOrchestrator.listHistory(projectId);
+    },
+    [resolvedServices]
+  );
+
+  const generatePlan = useCallback(
+    async (
+      request: GenerationRequest,
+      callbacks?: GeneratePlanCallbacks,
+      signal?: AbortSignal
+    ): Promise<GenerationRecord> => {
+      setError(null);
+      return resolvedServices.generationOrchestrator.generatePlan(
+        request,
+        callbacks,
+        signal
+      );
+    },
+    [resolvedServices]
+  );
+
+  const applyGeneration = useCallback(
+    async (
+      recordId: string
+    ): Promise<{ project: Project; record: GenerationRecord }> => {
+      setError(null);
+      const result =
+        await resolvedServices.generationOrchestrator.applyGeneration(recordId);
+      syncUpdatedProject(result.project);
+      return result;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
+  const rollbackGeneration = useCallback(
+    async (
+      recordId: string
+    ): Promise<{ project: Project; record: GenerationRecord }> => {
+      setError(null);
+      const result =
+        await resolvedServices.generationOrchestrator.rollbackGeneration(recordId);
+      syncUpdatedProject(result.project);
+      return result;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
   const value: AppContextValue = {
     view,
     setView,
@@ -285,6 +336,10 @@ export function AppProvider({ children, services }: AppProviderProps) {
     exportProjectJSON,
     saveSettings,
     resetSettings,
+    listGenerationHistory,
+    generatePlan,
+    applyGeneration,
+    rollbackGeneration,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

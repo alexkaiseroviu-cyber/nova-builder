@@ -5,6 +5,11 @@ import { GatewayAIClient, type GatewayHealth } from "../core/ai/gatewayClient";
 import type { AIProviderRegistry } from "../core/ai/registry";
 import { createDefaultDeploymentConnectorRegistry } from "../core/deployment/builtinDescriptors";
 import type { DeploymentConnectorRegistry } from "../core/deployment/registry";
+import type { GenerationRecord, GenerationRequest } from "../core/generation/models";
+import {
+  type GeneratePlanCallbacks,
+  GenerationOrchestrator,
+} from "../core/generation/orchestrator";
 import type { CreateProjectInput, Project } from "../core/projects/models";
 import { ProjectService } from "../core/projects/projectService";
 import type { AppSettings } from "../core/settings/models";
@@ -21,6 +26,7 @@ export interface AppServices {
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
   gatewayClient: GatewayAIClient;
+  generationOrchestrator: GenerationOrchestrator;
 }
 
 export interface AppContextValue {
@@ -51,6 +57,14 @@ export interface AppContextValue {
   exportProjectJSON: (projectId: string) => Promise<string>;
   saveSettings: (partial: Partial<Omit<AppSettings, "updatedAt">>) => Promise<AppSettings>;
   resetSettings: () => Promise<AppSettings>;
+  listGenerationHistory: (projectId: string) => Promise<GenerationRecord[]>;
+  generatePlan: (
+    request: GenerationRequest,
+    callbacks?: GeneratePlanCallbacks,
+    signal?: AbortSignal
+  ) => Promise<GenerationRecord>;
+  applyGeneration: (recordId: string) => Promise<{ project: Project; record: GenerationRecord }>;
+  rollbackGeneration: (recordId: string) => Promise<{ project: Project; record: GenerationRecord }>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
@@ -60,13 +74,18 @@ export function createAppServices(
   gatewayClient?: GatewayAIClient
 ): AppServices {
   const resolvedStorage = storage ?? createDefaultStorage();
+  const resolvedGateway = gatewayClient ?? new GatewayAIClient();
   return {
     storage: resolvedStorage,
     projectService: new ProjectService(resolvedStorage),
     settingsService: new SettingsService(resolvedStorage),
     aiRegistry: createDefaultAIProviderRegistry(),
     deploymentRegistry: createDefaultDeploymentConnectorRegistry(),
-    gatewayClient: gatewayClient ?? new GatewayAIClient(),
+    gatewayClient: resolvedGateway,
+    generationOrchestrator: new GenerationOrchestrator(
+      resolvedStorage,
+      resolvedGateway
+    ),
   };
 }
 

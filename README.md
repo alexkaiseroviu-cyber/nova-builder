@@ -2,7 +2,7 @@
 
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
-> **Current Status:** Phase 0 (Repository Audit & Architecture), Phase 1 (Platform Foundation), and **Phase 2 (AI Provider Engine)** are complete and verified.
+> **Current Status:** Phases 0, 1, 2, and **Phase 3 (Prompt Orchestration & Application Generation)** are complete and verified.
 
 ## Core Ownership Principles
 
@@ -40,7 +40,7 @@ npm run dev:gateway   # Local Node AI gateway only (http://127.0.0.1:8787)
 # Quality & Verification
 npm run typecheck     # Type-check web + gateway (strict mode)
 npm run lint          # ESLint 9 flat config across src/ and gateway/
-npm test              # Run all 30 Vitest automated tests (no real API keys needed)
+npm test              # Run all 37 Vitest automated tests (no real API keys needed)
 npm run build         # Build production web bundle (dist/) + gateway (dist-gateway/)
 npm run start:gateway # Run compiled production gateway
 npm run preview       # Preview compiled web bundle
@@ -52,6 +52,7 @@ npm run preview       # Preview compiled web bundle
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Modular monolith + optional local gateway architecture
 - [`docs/PHASE-1-IMPLEMENTATION.md`](docs/PHASE-1-IMPLEMENTATION.md) — Phase 1 platform foundation report
 - [`docs/PHASE-2-AI-PROVIDER-ENGINE.md`](docs/PHASE-2-AI-PROVIDER-ENGINE.md) — Phase 2 AI Provider Engine implementation report
+- [`docs/PHASE-3-PROMPT-ORCHESTRATION.md`](docs/PHASE-3-PROMPT-ORCHESTRATION.md) — Phase 3 prompt orchestration, diff preview, atomic apply & rollback report
 - [`docs/AI-PROVIDERS.md`](docs/AI-PROVIDERS.md) — Provider setup, streaming contract, and adding new adapters
 - [`docs/SECURITY-CREDENTIALS.md`](docs/SECURITY-CREDENTIALS.md) — Credential isolation, SSRF protection, and threat model
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Full 12-phase roadmap (Phase 0 through Phase 11)

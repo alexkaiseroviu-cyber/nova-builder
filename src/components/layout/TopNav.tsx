@@ -27,7 +27,7 @@ export function TopNav() {
                 NOVA BUILDER
               </span>
               <span className="hidden rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-indigo-300 uppercase sm:inline-block">
-                Phase 2
+                Phase 3
               </span>
             </div>
             <p className="hidden text-[11px] text-slate-400 sm:block">

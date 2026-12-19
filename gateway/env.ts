@@ -6,9 +6,20 @@ export const ALLOWED_CREDENTIAL_ENV_VARS = new Set<string>([
   "ANTHROPIC_API_KEY",
   "GEMINI_API_KEY",
   "GENERIC_AI_API_KEY",
+  "VERCEL_TOKEN",
+  "RENDER_API_KEY",
+  "CLOUDFLARE_API_TOKEN",
+  "CLOUDFLARE_ACCOUNT_ID",
+  "DATABASE_URL",
 ]);
 
-const PLACEHOLDER_PREFIXES = ["sk-replace-", "sk-ant-replace-", "replace-with-"];
+const PLACEHOLDER_PREFIXES = [
+  "sk-replace-",
+  "sk-ant-replace-",
+  "replace-with-",
+  "your-",
+  "changeme",
+];
 
 export function loadDotEnvFile(
   envPath: string = resolve(process.cwd(), ".env"),
@@ -57,7 +68,8 @@ export function readConfiguredCredential(
 
 export function redactSecrets(
   input: string,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  extraSecrets: readonly string[] = []
 ): string {
   let output = input;
 
@@ -65,6 +77,12 @@ export function redactSecrets(
     const val = env[varName]?.trim();
     if (val && val.length >= 6) {
       output = output.split(val).join("[REDACTED]");
+    }
+  }
+
+  for (const secret of extraSecrets) {
+    if (secret && secret.length >= 6) {
+      output = output.split(secret).join("[REDACTED]");
     }
   }
 
@@ -78,6 +96,10 @@ export function redactSecrets(
     "$1[REDACTED]"
   );
   output = output.replace(/sk-(?:ant-)?[A-Za-z0-9_-]{12,}/g, "[REDACTED]");
+  output = output.replace(
+    /(postgres(?:ql)?:\/\/[^:\s"']+:)[^@\s"']+(@)/gi,
+    "$1[REDACTED]$2"
+  );
 
   return output;
 }

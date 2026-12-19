@@ -59,3 +59,10 @@ nova-builder/
 - **SQLite Database Adapter (`gateway/runtime/sqliteAdapter.ts`)**: Real `node:sqlite` (`DatabaseSync`) schema inspection, transactional migration runner with destructive-operation confirmation, and masked sample queries.
 - **Explicit Dependency Installer (`gateway/runtime/dependencyInstaller.ts`)**: Approval-gated `npm install --ignore-scripts` with strict package/version validation and cancellation.
 - See [`docs/PHASE-6-FULLSTACK-RUNTIME.md`](./PHASE-6-FULLSTACK-RUNTIME.md) for full details and security boundaries.
+
+## Phase 7 Extensions (Production Build, Export, Deployment & PostgreSQL)
+
+- `src/core/build/` & `gateway/build/` — Isolated child-process production build engine (`esbuild`) with state machine, cancellation, SHA-256 artifact manifests, and history.
+- `src/core/export/` & `gateway/export/` — Zero-dependency PKZIP archive builder/safe extractor with path-traversal/symlink guards, secret exclusion, and standalone exported runner.
+- `src/core/deployment/` & `gateway/deployment/` — Server-side deployment provider manager (`docker-compose`, `vercel`, `render`, `cloudflare`) with SSRF guard, explicit confirmation, and strict `prepared-only` vs remote execution states.
+- `gateway/runtime/postgresAdapter.ts` — Modular PostgreSQL adapter (`pg`) alongside `SqliteDatabaseAdapter` with connection validation, transactional migrations, and SQLite incompatibility detection.

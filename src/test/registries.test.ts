@@ -102,17 +102,21 @@ describe("DeploymentConnectorRegistry & capability discovery", () => {
 
     expect(reports.map((r) => r.id)).toEqual([
       "self-hosted-export",
+      "docker-compose",
       "vercel",
-      "netlify",
+      "render",
       "cloudflare",
     ]);
 
     const selfHosted = registry.get("self-hosted-export");
     expect(selfHosted?.getStatus().availability).toBe("ready");
 
+    const docker = registry.get("docker-compose");
+    expect(docker?.getStatus().availability).toBe("ready");
+
     const vercel = registry.get("vercel");
-    expect(vercel?.getStatus().availability).toBe("contract-only");
-    expect(vercel?.getStatus().plannedPhase).toBe("Phase 9");
+    expect(vercel?.getStatus().availability).toBe("unconfigured");
+    expect(vercel?.getStatus().plannedPhase).toBe("Phase 7");
 
     const service = new ProjectService(new MemoryStorageAdapter());
     const project = await service.createProject({

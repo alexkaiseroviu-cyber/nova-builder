@@ -153,7 +153,7 @@ export interface MigrationPreview {
 }
 
 export interface DatabaseStatusSummary {
-  adapter: "sqlite";
+  adapter: "sqlite" | "postgresql";
   connected: boolean;
   databaseFile: string | null;
   tableCount: number;
@@ -261,7 +261,7 @@ export interface ProjectRuntimePreferences {
   mode?: RuntimeMode;
   autoReload?: boolean;
   viewport?: PreviewViewport;
-  lastRightPanel?: "preview" | "ai" | "split" | "api" | "database" | "env";
+  lastRightPanel?: "preview" | "ai" | "split" | "api" | "database" | "env" | "build" | "deploy";
   consoleOpen?: boolean;
 }
 

@@ -29,6 +29,8 @@ interface GenerationPanelProps {
   onInspectDiff?: (target: DiffInspectionTarget) => void;
   onGenerationApplied?: (record: GenerationRecord) => void;
   onGenerationRolledBack?: (record: GenerationRecord) => void;
+  externalRepairPrompt?: { id: number; prompt: string } | null;
+  onClearRepairPrompt?: () => void;
 }
 
 function statusBadgeClass(status: GenerationRecord["status"]): string {
@@ -57,6 +59,8 @@ export function GenerationPanel({
   onInspectDiff,
   onGenerationApplied,
   onGenerationRolledBack,
+  externalRepairPrompt,
+  onClearRepairPrompt,
 }: GenerationPanelProps) {
   const {
     settings,
@@ -90,6 +94,15 @@ export function GenerationPanel({
     [isControlled, onPendingRecordChange]
   );
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [repairBannerVisible, setRepairBannerVisible] = useState(false);
+
+  useEffect(() => {
+    if (!externalRepairPrompt) return;
+    setTab("generate");
+    setPrompt(externalRepairPrompt.prompt);
+    setRepairBannerVisible(true);
+    setPanelError(null);
+  }, [externalRepairPrompt]);
   const [isApplying, setIsApplying] = useState(false);
   const [history, setHistory] = useState<GenerationRecord[]>([]);
   const [rollbackTarget, setRollbackTarget] =
@@ -334,6 +347,23 @@ export function GenerationPanel({
           )}
 
           <form onSubmit={handleGenerate} className="space-y-2.5">
+            {repairBannerVisible && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-[11px] text-indigo-200">
+                <span>
+                  Runtime diagnostics loaded for AI repair. Review the prompt and generate a diff plan.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRepairBannerVisible(false);
+                    onClearRepairPrompt?.();
+                  }}
+                  className="shrink-0 text-indigo-300 hover:text-white"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             <label
               htmlFor="ai-generation-prompt"
               className="block text-xs font-medium tracking-wide text-slate-300 uppercase"

@@ -72,3 +72,9 @@ nova-builder/
 - `src/core/visual-editor/` — Deterministic JSX/HTML element parser (`sourceParser.ts`), dev-preview-only `data-nova-source` instrumentation (`sourceInstrumentation.ts`), hash-verified source mapper (`sourceMapper.ts`), strict CSS/class/tag/text sanitizers (`sanitizers.ts`), source-canonical edit engine with diff previews (`sourceEditEngine.ts`), grouped undo/redo history with concurrent-edit conflict blocking (`historyManager.ts`), and origin/token-verified preview bridge (`previewBridge.ts`).
 - `gateway/runtime/previewWorker.ts` — Dev-only esbuild `nova-source-instrument` plugin and inline visual bridge injection (strictly excluded from production builds and portable ZIP exports).
 - `src/components/visual-editor/` — `VisualEditorPanel.tsx`, `VisualEditorToolbar.tsx`, `VisualComponentTree.tsx`, and `VisualPropertiesInspector.tsx` integrated directly into `WorkspaceView.tsx` and `LivePreviewPanel.tsx` (including Desktop / Tablet / Mobile responsive viewport synchronization).
+
+## Phase 9 Extensions (Git Integration, Source Control & Repository Portability)
+
+- `src/core/git/` — Typed Git contracts (`contracts.ts`) and browser-to-gateway `GitClient` (`gitClient.ts`) with `AbortSignal` cancellation.
+- `gateway/git/` — Strict Git security validators (`gitValidation.ts`), safe `shell: false` CLI runner with `core.hooksPath=/dev/null` and server-side-only HTTPS token injection (`gitRunner.ts`), per-project mutex-locked `GitRepositoryManager` (`gitRepositoryManager.ts`), and dedicated `/api/git/*` routes (`gitRoutes.ts`).
+- `src/components/git/` — Workspace `GitPanel.tsx`, `GitHistoryPanel.tsx`, `GitRemoteSection.tsx`, `GitConflictResolver.tsx`, and Dashboard `ImportRepoModal.tsx` integrated coherently with `ProjectService`, CodeMirror, `DiffViewer`, Visual Editor, and Live Preview.

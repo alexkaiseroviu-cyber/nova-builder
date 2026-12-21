@@ -33,6 +33,8 @@ import { readConfiguredCredential } from "./env.js";
 import { exportProjectToZip } from "./export/projectExporter.js";
 import { NOVA_BUILDER_VERSION } from "./shared/version.js";
 import { PostgresDatabaseAdapter } from "./runtime/postgresAdapter.js";
+import { GitRepositoryManager } from "./git/gitRepositoryManager.js";
+import { handleGitRoute } from "./git/gitRoutes.js";
 import { WorkspaceSecurityError } from "./runtime/workspaceMaterializer.js";
 import type { DnsLookupFn } from "./ssrfGuard.js";
 
@@ -47,6 +49,7 @@ export interface GatewayServerOptions {
   buildEngine?: ProductionBuildEngine;
   deploymentManager?: DeploymentManager;
   postgresAdapter?: PostgresDatabaseAdapter;
+  gitManager?: GitRepositoryManager;
   allowedOrigins?: string[];
   maxBodyBytes?: number;
 }
@@ -342,6 +345,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
   buildEngine: ProductionBuildEngine;
   deploymentManager: DeploymentManager;
   postgresAdapter: PostgresDatabaseAdapter;
+  gitManager: GitRepositoryManager;
 } {
   const env = options.env ?? process.env;
 
@@ -368,6 +372,9 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     new DeploymentManager({ env, fetchImpl: options.fetchImpl });
   const postgresAdapter =
     options.postgresAdapter ?? new PostgresDatabaseAdapter();
+  const gitManager =
+    options.gitManager ??
+    new GitRepositoryManager({ env, dnsLookup: options.dnsLookup });
   const allowedOrigins = parseAllowedOrigins(options.allowedOrigins, env);
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
@@ -417,6 +424,14 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     const pathname = url.pathname;
 
     try {
+      if (pathname.startsWith("/api/git/")) {
+        const handled = await handleGitRoute(req, res, pathname, gitManager, {
+          readJsonBody: (r, max) => readJsonBody(r, max),
+          sendJson,
+        });
+        if (handled) return;
+      }
+
       if (req.method === "GET" && pathname === "/api/health") {
         sendJson(res, 200, {
           status: "ok",
@@ -1153,5 +1168,5 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     }
   }
 
-  return { server, registry, runtimeManager, buildEngine, deploymentManager, postgresAdapter };
+  return { server, registry, runtimeManager, buildEngine, deploymentManager, postgresAdapter, gitManager };
 }

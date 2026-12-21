@@ -11,6 +11,8 @@ export const ALLOWED_CREDENTIAL_ENV_VARS = new Set<string>([
   "CLOUDFLARE_API_TOKEN",
   "CLOUDFLARE_ACCOUNT_ID",
   "DATABASE_URL",
+  "GITHUB_TOKEN",
+  "GIT_TOKEN",
 ]);
 
 const PLACEHOLDER_PREFIXES = [
@@ -86,9 +88,13 @@ export function redactSecrets(
     }
   }
 
-  // Redact common Authorization / API key token shapes
+  // Redact common Authorization / API key / Git token shapes
   output = output.replace(
     /(Bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi,
+    "$1[REDACTED]"
+  );
+  output = output.replace(
+    /(Basic\s+)[A-Za-z0-9+/=]{8,}/gi,
     "$1[REDACTED]"
   );
   output = output.replace(
@@ -97,7 +103,15 @@ export function redactSecrets(
   );
   output = output.replace(/sk-(?:ant-)?[A-Za-z0-9_-]{12,}/g, "[REDACTED]");
   output = output.replace(
+    /\b(?:gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})\b/g,
+    "[REDACTED]"
+  );
+  output = output.replace(
     /(postgres(?:ql)?:\/\/[^:\s"']+:)[^@\s"']+(@)/gi,
+    "$1[REDACTED]$2"
+  );
+  output = output.replace(
+    /(https?:\/\/[^:\s"/@]+:)[^@\s"']+(@)/gi,
     "$1[REDACTED]$2"
   );
 

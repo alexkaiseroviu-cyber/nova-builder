@@ -13,6 +13,7 @@ import {
 import type { CreateProjectInput, Project } from "../core/projects/models";
 import type { ProjectRuntimePreferences } from "../core/runtime/contracts";
 import { RuntimeClient } from "../core/runtime/runtimeClient";
+import { GitClient } from "../core/git/gitClient";
 import { ProjectService } from "../core/projects/projectService";
 import type { AppSettings } from "../core/settings/models";
 import { SettingsService } from "../core/settings/settingsService";
@@ -29,6 +30,7 @@ export interface AppServices {
   deploymentRegistry: DeploymentConnectorRegistry;
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
+  gitClient: GitClient;
   generationOrchestrator: GenerationOrchestrator;
 }
 
@@ -43,6 +45,7 @@ export interface AppContextValue {
   deploymentRegistry: DeploymentConnectorRegistry;
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
+  gitClient: GitClient;
   gatewayHealth: GatewayHealth;
   providerReports: AIProviderCapabilityReport[];
   refreshGatewayStatus: () => Promise<void>;
@@ -52,6 +55,19 @@ export interface AppContextValue {
   refreshProjects: () => Promise<void>;
   openProject: (projectId: string) => Promise<void>;
   createProject: (input: CreateProjectInput) => Promise<Project>;
+  importProjectFromFiles: (input: {
+    id?: string;
+    name: string;
+    description?: string;
+    framework: string;
+    templateId?: Project["metadata"]["templateId"];
+    tags?: string[];
+    files: readonly { path: string; content: string }[];
+  }) => Promise<Project>;
+  replaceProjectFiles: (
+    projectId: string,
+    files: readonly { path: string; content: string }[]
+  ) => Promise<Project>;
   renameProject: (projectId: string, name: string) => Promise<Project>;
   deleteProject: (projectId: string) => Promise<void>;
   createFile: (projectId: string, path: string, content?: string) => Promise<Project>;
@@ -89,11 +105,13 @@ export const AppContext = createContext<AppContextValue | null>(null);
 export function createAppServices(
   storage?: NovaStorageAdapter,
   gatewayClient?: GatewayAIClient,
-  runtimeClient?: RuntimeClient
+  runtimeClient?: RuntimeClient,
+  gitClient?: GitClient
 ): AppServices {
   const resolvedStorage = storage ?? createDefaultStorage();
   const resolvedGateway = gatewayClient ?? new GatewayAIClient();
   const resolvedRuntime = runtimeClient ?? new RuntimeClient();
+  const resolvedGit = gitClient ?? new GitClient();
   return {
     storage: resolvedStorage,
     projectService: new ProjectService(resolvedStorage),
@@ -102,6 +120,7 @@ export function createAppServices(
     deploymentRegistry: createDefaultDeploymentConnectorRegistry(),
     gatewayClient: resolvedGateway,
     runtimeClient: resolvedRuntime,
+    gitClient: resolvedGit,
     generationOrchestrator: new GenerationOrchestrator(
       resolvedStorage,
       resolvedGateway

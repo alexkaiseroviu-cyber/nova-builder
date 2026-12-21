@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   Cpu,
   FolderPlus,
+  GitBranch,
   Plus,
   Rocket,
   Search,
@@ -13,6 +14,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ErrorBanner } from "../common/ErrorBanner";
 import { LoadingSpinner } from "../common/LoadingSpinner";
 import { CreateProjectModal } from "./CreateProjectModal";
+import { ImportRepoModal } from "../git/ImportRepoModal";
 import { ProjectCard } from "./ProjectCard";
 import { RenameProjectModal } from "./RenameProjectModal";
 
@@ -24,7 +26,9 @@ export function DashboardView() {
     clearError,
     refreshProjects,
     createProject,
+    importProjectFromFiles,
     openProject,
+    gitClient,
     renameProject,
     deleteProject,
     aiRegistry,
@@ -35,6 +39,7 @@ export function DashboardView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [templateFilter, setTemplateFilter] = useState<string>("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<Project | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -93,14 +98,24 @@ export function DashboardView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
-        >
-          <Plus className="h-4 w-4" />
-          New Project
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-indigo-500/60 hover:bg-slate-800 hover:text-white"
+          >
+            <GitBranch className="h-4 w-4 text-indigo-400" />
+            Import Repo
+          </button>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
+          >
+            <Plus className="h-4 w-4" />
+            New Project
+          </button>
+        </div>
       </div>
 
       {/* Platform status summary strip */}
@@ -242,6 +257,31 @@ export function DashboardView() {
           </div>
         )}
       </section>
+
+      <ImportRepoModal
+        open={importOpen}
+        gitClient={gitClient}
+        onClose={() => setImportOpen(false)}
+        onImported={async (result) => {
+          const created = await importProjectFromFiles({
+            id: result.projectId,
+            name: result.projectName,
+            description: `Imported via ${result.sourceType} (branch: ${result.branch})`,
+            framework: result.detectedFramework,
+            templateId:
+              result.detectedRuntime === "fullstack-react-node"
+                ? "fullstack-app"
+                : result.detectedRuntime === "node-api"
+                  ? "fullstack-api"
+                  : result.detectedRuntime === "vite-react"
+                    ? "react-web"
+                    : "blank-ts",
+            tags: ["imported", "git", result.sourceType],
+            files: result.files,
+          });
+          await openProject(created.id);
+        }}
+      />
 
       <CreateProjectModal
         open={createOpen}

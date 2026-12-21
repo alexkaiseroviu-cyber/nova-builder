@@ -271,6 +271,44 @@ export function AppProvider({ children, services }: AppProviderProps) {
     [resolvedServices, syncUpdatedProject]
   );
 
+  const importProjectFromFiles = useCallback(
+    async (input: {
+      id?: string;
+      name: string;
+      description?: string;
+      framework: string;
+      templateId?: Project["metadata"]["templateId"];
+      tags?: string[];
+      files: readonly { path: string; content: string }[];
+    }): Promise<Project> => {
+      setError(null);
+      const created =
+        await resolvedServices.projectService.createProjectFromImportedFiles(
+          input
+        );
+      setProjects((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+      return created;
+    },
+    [resolvedServices]
+  );
+
+  const replaceProjectFiles = useCallback(
+    async (
+      projectId: string,
+      files: readonly { path: string; content: string }[]
+    ): Promise<Project> => {
+      setError(null);
+      const updated =
+        await resolvedServices.projectService.replaceProjectFiles(
+          projectId,
+          files
+        );
+      syncUpdatedProject(updated);
+      return updated;
+    },
+    [resolvedServices, syncUpdatedProject]
+  );
+
   const updateRuntimePreferences = useCallback(
     async (
       projectId: string,
@@ -371,6 +409,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
     deploymentRegistry: resolvedServices.deploymentRegistry,
     gatewayClient: resolvedServices.gatewayClient,
     runtimeClient: resolvedServices.runtimeClient,
+    gitClient: resolvedServices.gitClient,
     gatewayHealth,
     providerReports,
     refreshGatewayStatus,
@@ -380,6 +419,8 @@ export function AppProvider({ children, services }: AppProviderProps) {
     refreshProjects,
     openProject,
     createProject,
+    importProjectFromFiles,
+    replaceProjectFiles,
     renameProject,
     deleteProject,
     createFile,

@@ -26,6 +26,7 @@
     "src/core/deployment/contracts.ts",
     "src/core/filesystem/pathValidation.ts",
     "src/core/fullstack/**/*.ts",
+    "src/core/git/contracts.ts",
     "src/core/projects/models.ts",
     "src/core/runtime/contracts.ts",
     "src/core/runtime/lifecycle.ts",

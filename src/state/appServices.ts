@@ -14,6 +14,7 @@ import type { CreateProjectInput, Project } from "../core/projects/models";
 import type { ProjectRuntimePreferences } from "../core/runtime/contracts";
 import { RuntimeClient } from "../core/runtime/runtimeClient";
 import { GitClient } from "../core/git/gitClient";
+import { VerificationClient } from "../core/debugging/verificationClient";
 import { ProjectService } from "../core/projects/projectService";
 import type { AppSettings } from "../core/settings/models";
 import { SettingsService } from "../core/settings/settingsService";
@@ -31,6 +32,7 @@ export interface AppServices {
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
   gitClient: GitClient;
+  verificationClient: VerificationClient;
   generationOrchestrator: GenerationOrchestrator;
 }
 
@@ -46,6 +48,7 @@ export interface AppContextValue {
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
   gitClient: GitClient;
+  verificationClient: VerificationClient;
   gatewayHealth: GatewayHealth;
   providerReports: AIProviderCapabilityReport[];
   refreshGatewayStatus: () => Promise<void>;
@@ -106,12 +109,14 @@ export function createAppServices(
   storage?: NovaStorageAdapter,
   gatewayClient?: GatewayAIClient,
   runtimeClient?: RuntimeClient,
-  gitClient?: GitClient
+  gitClient?: GitClient,
+  verificationClient?: VerificationClient
 ): AppServices {
   const resolvedStorage = storage ?? createDefaultStorage();
   const resolvedGateway = gatewayClient ?? new GatewayAIClient();
   const resolvedRuntime = runtimeClient ?? new RuntimeClient();
   const resolvedGit = gitClient ?? new GitClient();
+  const resolvedVerification = verificationClient ?? new VerificationClient();
   return {
     storage: resolvedStorage,
     projectService: new ProjectService(resolvedStorage),
@@ -121,6 +126,7 @@ export function createAppServices(
     gatewayClient: resolvedGateway,
     runtimeClient: resolvedRuntime,
     gitClient: resolvedGit,
+    verificationClient: resolvedVerification,
     generationOrchestrator: new GenerationOrchestrator(
       resolvedStorage,
       resolvedGateway

@@ -261,7 +261,7 @@ export interface ProjectRuntimePreferences {
   mode?: RuntimeMode;
   autoReload?: boolean;
   viewport?: PreviewViewport;
-  lastRightPanel?: "preview" | "ai" | "split" | "api" | "database" | "env" | "build" | "deploy" | "visual" | "git";
+  lastRightPanel?: "preview" | "ai" | "split" | "api" | "database" | "env" | "build" | "deploy" | "visual" | "git" | "debug";
   consoleOpen?: boolean;
 }
 

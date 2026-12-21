@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   FolderTree,
+  Bug,
   GitBranch,
   Hammer,
   MousePointerClick,
@@ -61,11 +62,12 @@ import {
 } from "./LivePreviewPanel";
 import { VisualEditorPanel } from "../visual-editor/VisualEditorPanel";
 import { GitPanel } from "../git/GitPanel";
+import { DebugVerificationPanel } from "../debugging/DebugVerificationPanel";
 import type { GitStatus } from "../../core/git/contracts";
 import { SearchPanel } from "./SearchPanel";
 
 type SidebarTab = "files" | "search";
-type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" | "build" | "deploy" | "git";
+type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" | "build" | "deploy" | "git" | "debug";
 
 export function WorkspaceView() {
   const {
@@ -86,7 +88,9 @@ export function WorkspaceView() {
     updateRuntimePreferences,
     exportProjectJSON,
     applyGeneration,
+    gatewayClient,
     gitClient,
+    verificationClient,
     replaceProjectFiles,
   } = useApp();
 
@@ -926,6 +930,20 @@ export function WorkspaceView() {
               <GitBranch className="h-3 w-3" />
               Git
             </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "debug"}
+              onClick={() => handleRightPanelModeChange("debug")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "debug"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <Bug className="h-3 w-3" />
+              Debug
+            </button>
           </div>
 
           <button
@@ -1161,7 +1179,54 @@ export function WorkspaceView() {
         </div>
 
         {/* Right Pane: Live Preview / API Explorer / SQLite DB / Env & Deps / AI Builder */}
-        {rightPanelMode === "git" ? (
+        {rightPanelMode === "debug" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[480px] xl:border-t-0 xl:border-l">
+            <DebugVerificationPanel
+              projectId={activeProject.id}
+              projectName={activeProject.name}
+              files={activeProject.files}
+              runtimeDiagnostics={runtimeDiagnostics}
+              settings={settings}
+              gatewayReachable={gatewayHealth.online}
+              gatewayClient={gatewayClient}
+              verificationClient={verificationClient}
+              onJumpToFile={(filePath, line) => handleJumpToMatch(filePath, line ?? 1)}
+              onInspectDiff={(target) => {
+                setActiveDiffTarget({
+                  path: target.path,
+                  action: target.action,
+                  oldContent: target.oldContent,
+                  newContent: target.newContent,
+                  rationale: target.rationale,
+                  source: "history",
+                  sourceLabel: "AI Debug Fix",
+                  recordId: `debug-${target.recordId}-${target.path}`,
+                });
+              }}
+              onCommitProjectFiles={async (nextFiles, changedPaths) => {
+                const prevPaths = new Set(activeProject.files.map((f) => f.path));
+                const nextPathSet = new Set(nextFiles.map((f) => f.path));
+                const deletedPaths = Array.from(prevPaths).filter(
+                  (p) => !nextPathSet.has(p)
+                );
+                await replaceProjectFiles(
+                  activeProject.id,
+                  nextFiles.map((f) => ({ path: f.path, content: f.content }))
+                );
+                setDrafts((prev) => {
+                  const next = { ...prev };
+                  for (const p of changedPaths) delete next[p];
+                  return next;
+                });
+                void syncRunningRuntime(
+                  activeProject.id,
+                  nextFiles.map((f) => ({ path: f.path, content: f.content })),
+                  deletedPaths
+                );
+              }}
+            />
+          </div>
+        ) : rightPanelMode === "git" ? (
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <GitPanel
               projectId={activeProject.id}

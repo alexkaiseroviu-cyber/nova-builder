@@ -31,6 +31,11 @@
     "src/core/runtime/lifecycle.ts",
     "src/core/runtime/compatibility.ts",
     "src/core/runtime/diagnostics.ts",
-    "src/core/runtime/previewUrl.ts"
+    "src/core/runtime/previewUrl.ts",
+    "src/core/filesystem/diff.ts",
+    "src/core/visual-editor/contracts.ts",
+    "src/core/visual-editor/sourceParser.ts",
+    "src/core/visual-editor/sourceInstrumentation.ts",
+    "src/core/visual-editor/previewBridge.ts"
   ]
 }

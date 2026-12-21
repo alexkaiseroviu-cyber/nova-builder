@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
   AlertTriangle,
   ExternalLink,
@@ -9,9 +9,11 @@ import {
   RefreshCw,
   RotateCw,
   ServerOff,
+  MousePointerClick,
   Smartphone,
   Sparkles,
   Square,
+  Tablet,
 } from "lucide-react";
 import type {
   PreviewViewport,
@@ -20,6 +22,8 @@ import type {
   RuntimeStatusSnapshot,
 } from "../../core/runtime/contracts";
 import { validatePreviewUrl } from "../../core/runtime/previewUrl";
+import type { PreviewToHostVisualMessage } from "../../core/visual-editor/contracts";
+import { validatePreviewVisualMessage } from "../../core/visual-editor/previewBridge";
 
 export interface BrowserDiagnosticPayload {
   severity: RuntimeDiagnostic["severity"];
@@ -32,6 +36,7 @@ export interface BrowserDiagnosticPayload {
 }
 
 interface LivePreviewPanelProps {
+  iframeRef?: RefObject<HTMLIFrameElement | null>;
   status: RuntimeStatusSnapshot;
   compatibility: RuntimeCompatibilityReport;
   gatewayReachable: boolean;
@@ -45,9 +50,12 @@ interface LivePreviewPanelProps {
   onRestartService?: (service: "frontend" | "backend") => void;
   onBrowserDiagnostic: (payload: BrowserDiagnosticPayload) => void;
   onFixWithAI?: (diagnostics: RuntimeDiagnostic[]) => void;
+  onVisualMessage?: (message: PreviewToHostVisualMessage) => void;
+  onOpenVisualEditor?: () => void;
 }
 
 export function LivePreviewPanel({
+  iframeRef,
   status,
   compatibility,
   gatewayReachable,
@@ -61,6 +69,8 @@ export function LivePreviewPanel({
   onRestartService,
   onBrowserDiagnostic,
   onFixWithAI,
+  onVisualMessage,
+  onOpenVisualEditor,
 }: LivePreviewPanelProps) {
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -78,6 +88,19 @@ export function LivePreviewPanel({
 
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== expectedOrigin) return;
+      if (onVisualMessage) {
+        const visualMsg = validatePreviewVisualMessage(
+          event.origin,
+          expectedOrigin,
+          expectedToken,
+          event.data
+        );
+        if (visualMsg) {
+          onVisualMessage(visualMsg);
+          return;
+        }
+      }
+
       const data = event.data as Record<string, unknown> | null;
       if (
         !data ||
@@ -110,7 +133,7 @@ export function LivePreviewPanel({
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [validatedUrl, status.previewToken, onBrowserDiagnostic]);
+  }, [validatedUrl, status.previewToken, onBrowserDiagnostic, onVisualMessage]);
 
   const iframeSrc = useMemo(() => {
     if (!validatedUrl.valid || !validatedUrl.normalizedUrl) return null;
@@ -131,9 +154,11 @@ export function LivePreviewPanel({
   const frameWidthClass =
     viewport === "mobile"
       ? "w-[390px] max-w-full"
-      : viewport === "desktop"
-        ? "w-[1024px] max-w-full"
-        : "w-full";
+      : viewport === "tablet"
+        ? "w-[768px] max-w-full"
+        : viewport === "desktop"
+          ? "w-[1024px] max-w-full"
+          : "w-full";
 
   return (
     <section
@@ -275,6 +300,16 @@ export function LivePreviewPanel({
           </button>
           <button
             type="button"
+            aria-pressed={viewport === "tablet"}
+            onClick={() => onViewportChange("tablet")}
+            title="Tablet viewport (768px)"
+            className={viewportBtnClass(viewport === "tablet")}
+          >
+            <Tablet className="h-3 w-3" />
+            Tablet
+          </button>
+          <button
+            type="button"
             aria-pressed={viewport === "mobile"}
             onClick={() => onViewportChange("mobile")}
             title="Mobile viewport (390px)"
@@ -294,6 +329,18 @@ export function LivePreviewPanel({
             Full
           </button>
         </div>
+
+        {onOpenVisualEditor && (
+          <button
+            type="button"
+            onClick={onOpenVisualEditor}
+            title="Open Visual Editor"
+            className="inline-flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/15 px-2 py-1 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+          >
+            <MousePointerClick className="h-3 w-3" />
+            Visual Edit
+          </button>
+        )}
 
         {isRunning && validatedUrl.valid && validatedUrl.normalizedUrl && (
           <a
@@ -394,6 +441,7 @@ export function LivePreviewPanel({
             className={"flex h-full flex-col overflow-hidden rounded-lg border border-slate-800 bg-white shadow-xl transition-all " + frameWidthClass}
           >
             <iframe
+              ref={iframeRef}
               key={iframeSrc}
               title="NOVA Live Application Preview"
               src={iframeSrc}

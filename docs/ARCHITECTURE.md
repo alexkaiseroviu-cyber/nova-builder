@@ -66,3 +66,9 @@ nova-builder/
 - `src/core/export/` & `gateway/export/` — Zero-dependency PKZIP archive builder/safe extractor with path-traversal/symlink guards, secret exclusion, and standalone exported runner.
 - `src/core/deployment/` & `gateway/deployment/` — Server-side deployment provider manager (`docker-compose`, `vercel`, `render`, `cloudflare`) with SSRF guard, explicit confirmation, and strict `prepared-only` vs remote execution states.
 - `gateway/runtime/postgresAdapter.ts` — Modular PostgreSQL adapter (`pg`) alongside `SqliteDatabaseAdapter` with connection validation, transactional migrations, and SQLite incompatibility detection.
+
+## Phase 8 Extensions (Visual Editor & Bidirectional Source-Canonical Editing)
+
+- `src/core/visual-editor/` — Deterministic JSX/HTML element parser (`sourceParser.ts`), dev-preview-only `data-nova-source` instrumentation (`sourceInstrumentation.ts`), hash-verified source mapper (`sourceMapper.ts`), strict CSS/class/tag/text sanitizers (`sanitizers.ts`), source-canonical edit engine with diff previews (`sourceEditEngine.ts`), grouped undo/redo history with concurrent-edit conflict blocking (`historyManager.ts`), and origin/token-verified preview bridge (`previewBridge.ts`).
+- `gateway/runtime/previewWorker.ts` — Dev-only esbuild `nova-source-instrument` plugin and inline visual bridge injection (strictly excluded from production builds and portable ZIP exports).
+- `src/components/visual-editor/` — `VisualEditorPanel.tsx`, `VisualEditorToolbar.tsx`, `VisualComponentTree.tsx`, and `VisualPropertiesInspector.tsx` integrated directly into `WorkspaceView.tsx` and `LivePreviewPanel.tsx` (including Desktop / Tablet / Mobile responsive viewport synchronization).

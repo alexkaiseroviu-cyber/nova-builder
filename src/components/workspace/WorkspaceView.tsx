@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   FolderTree,
+  GitBranch,
   Hammer,
   MousePointerClick,
   Rocket,
@@ -59,10 +60,12 @@ import {
   LivePreviewPanel,
 } from "./LivePreviewPanel";
 import { VisualEditorPanel } from "../visual-editor/VisualEditorPanel";
+import { GitPanel } from "../git/GitPanel";
+import type { GitStatus } from "../../core/git/contracts";
 import { SearchPanel } from "./SearchPanel";
 
 type SidebarTab = "files" | "search";
-type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" | "build" | "deploy";
+type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" | "build" | "deploy" | "git";
 
 export function WorkspaceView() {
   const {
@@ -83,6 +86,8 @@ export function WorkspaceView() {
     updateRuntimePreferences,
     exportProjectJSON,
     applyGeneration,
+    gitClient,
+    replaceProjectFiles,
   } = useApp();
 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -108,6 +113,7 @@ export function WorkspaceView() {
 
   // Phase 5: Local Runtime, Live Preview & Diagnostics state
   const [rightPanelMode, setRightPanelMode] = useState<RightPanelMode>("ai");
+  const [gitHeaderStatus, setGitHeaderStatus] = useState<GitStatus | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [viewport, setViewport] = useState<PreviewViewport>("desktop");
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatusSnapshot>(() =>
@@ -680,6 +686,22 @@ export function WorkspaceView() {
               <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300">
                 {activeProject.metadata.framework}
               </span>
+              {gitHeaderStatus?.initialized && (
+                <button
+                  type="button"
+                  onClick={() => handleRightPanelModeChange("git")}
+                  className="inline-flex items-center gap-1 rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-medium text-indigo-200 hover:bg-indigo-500/20"
+                  title="Open Git Source Control"
+                >
+                  <GitBranch className="h-2.5 w-2.5" />
+                  {gitHeaderStatus.branch}
+                  {!gitHeaderStatus.clean && (
+                    <span className="text-amber-300">
+                      •{gitHeaderStatus.staged.length + gitHeaderStatus.unstaged.length + gitHeaderStatus.untracked.length}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
             {activeProject.description && (
               <p className="text-xs text-slate-400">
@@ -889,6 +911,20 @@ export function WorkspaceView() {
             >
               <Rocket className="h-3 w-3" />
               Deploy
+            </button>
+            <button
+              type="button"
+              aria-pressed={rightPanelMode === "git"}
+              onClick={() => handleRightPanelModeChange("git")}
+              className={
+                "inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition " +
+                (rightPanelMode === "git"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-400 hover:text-slate-200")
+              }
+            >
+              <GitBranch className="h-3 w-3" />
+              Git
             </button>
           </div>
 
@@ -1125,7 +1161,54 @@ export function WorkspaceView() {
         </div>
 
         {/* Right Pane: Live Preview / API Explorer / SQLite DB / Env & Deps / AI Builder */}
-        {rightPanelMode === "build" || rightPanelMode === "deploy" ? (
+        {rightPanelMode === "git" ? (
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+            <GitPanel
+              projectId={activeProject.id}
+              savedFiles={savedRuntimeFiles}
+              unsavedPaths={Array.from(dirtyPaths)}
+              runtimeRunning={runtimeStatus?.state === "running"}
+              gitClient={gitClient}
+              onStatusUpdated={setGitHeaderStatus}
+              onWorkingTreeSynced={async (nextFiles) => {
+                const prevPaths = new Set(activeProject.files.map((f) => f.path));
+                const nextPathSet = new Set(nextFiles.map((f) => f.path));
+                const deletedPaths = Array.from(prevPaths).filter(
+                  (p) => !nextPathSet.has(p)
+                );
+                await replaceProjectFiles(activeProject.id, nextFiles);
+                // Clear stale editor drafts & tabs for files that no longer exist
+                setDrafts({});
+                setActiveDiffTarget(null);
+                setOpenTabs((prev) => {
+                  const kept = prev.filter((p) => nextPathSet.has(p));
+                  return kept.length > 0 ? kept : nextFiles[0] ? [nextFiles[0].path] : [];
+                });
+                if (activeFilePath && !nextPathSet.has(activeFilePath)) {
+                  setActiveFilePath(nextFiles[0]?.path ?? null);
+                }
+                void syncRunningRuntime(activeProject.id, nextFiles, deletedPaths);
+              }}
+              onInspectDiff={(diff) => {
+                setActiveDiffTarget({
+                  path: diff.path,
+                  action:
+                    diff.oldContent === null
+                      ? "create"
+                      : diff.newContent === null
+                        ? "delete"
+                        : "update",
+                  oldContent: diff.oldContent,
+                  newContent: diff.newContent,
+                  rationale: diff.staged ? "Staged Git diff" : "Unstaged Git diff",
+                  source: "history",
+                  sourceLabel: diff.staged ? "Git Staged" : "Git Working Tree",
+                  recordId: `git-${diff.staged ? "staged" : "work"}-${diff.path}`,
+                });
+              }}
+            />
+          </div>
+        ) : rightPanelMode === "build" || rightPanelMode === "deploy" ? (
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <BuildDeployPanel
               mode={rightPanelMode}

@@ -318,6 +318,75 @@ export class ProjectService {
     return { project: updated, deletedPaths };
   }
 
+  public async replaceProjectFiles(
+    projectId: string,
+    nextFiles: readonly { path: string; content: string }[]
+  ): Promise<Project> {
+    const existing = await this.requireProject(projectId);
+    const now = new Date().toISOString();
+    const mapped: ProjectFile[] = nextFiles
+      .map((f) => {
+        const cleanPath = validateFilePath(f.path);
+        return {
+          path: cleanPath,
+          content: f.content,
+          language: inferLanguageFromPath(cleanPath),
+          updatedAt: now,
+        };
+      })
+      .sort((a, b) => a.path.localeCompare(b.path));
+
+    const updated: Project = {
+      ...existing,
+      updatedAt: now,
+      files: mapped,
+    };
+    await this.storage.saveProject(updated);
+    return updated;
+  }
+
+  public async createProjectFromImportedFiles(input: {
+    id?: string;
+    name: string;
+    description?: string;
+    framework: string;
+    templateId?: Project["metadata"]["templateId"];
+    tags?: string[];
+    files: readonly { path: string; content: string }[];
+  }): Promise<Project> {
+    const name = validateProjectName(input.name);
+    const description = validateProjectDescription(input.description);
+    const now = new Date().toISOString();
+    const mapped: ProjectFile[] = input.files
+      .map((f) => {
+        const cleanPath = validateFilePath(f.path);
+        return {
+          path: cleanPath,
+          content: f.content,
+          language: inferLanguageFromPath(cleanPath),
+          updatedAt: now,
+        };
+      })
+      .sort((a, b) => a.path.localeCompare(b.path));
+
+    const project: Project = {
+      id: input.id?.trim() || crypto.randomUUID(),
+      name,
+      description,
+      createdAt: now,
+      updatedAt: now,
+      metadata: {
+        templateId: input.templateId ?? "react-web",
+        framework: input.framework || "TypeScript",
+        schemaVersion: 1,
+        tags: input.tags ?? ["imported", "git"],
+      },
+      files: mapped,
+    };
+    await this.storage.saveProject(project);
+    return project;
+  }
+
   public async updateRuntimePreferences(
     projectId: string,
     partial: Partial<ProjectRuntimePreferences>

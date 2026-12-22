@@ -40,6 +40,7 @@
     "src/core/visual-editor/previewBridge.ts",
     "src/core/debugging/contracts.ts",
     "src/core/debugging/redaction.ts",
-    "src/core/debugging/diagnosticsEngine.ts"
+    "src/core/debugging/diagnosticsEngine.ts",
+    "src/core/sandbox/contracts.ts"
   ]
 }

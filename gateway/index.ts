@@ -6,7 +6,7 @@ loadDotEnvFile();
 const host = process.env.NOVA_GATEWAY_HOST || "127.0.0.1";
 const port = Number(process.env.NOVA_GATEWAY_PORT || 8787);
 
-const { server, registry, runtimeManager, buildEngine, postgresAdapter, gitManager, verificationRunner } =
+const { server, registry, runtimeManager, buildEngine, postgresAdapter, gitManager, verificationRunner, sandboxManager } =
   createGatewayServer({ host, port });
 
 server.listen(port, host, () => {
@@ -28,6 +28,7 @@ function shutdown() {
   verificationRunner.disposeAll();
   void Promise.allSettled([
     runtimeManager.shutdownAll(),
+    sandboxManager.shutdownAll(),
     postgresAdapter.disposeAll(),
   ]).finally(() => {
     server.close(() => {

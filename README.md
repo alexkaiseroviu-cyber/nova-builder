@@ -70,4 +70,8 @@ npm run preview       # Preview compiled web bundle
 - [`docs/PHASE-8-VISUAL-EDITOR.md`](docs/PHASE-8-VISUAL-EDITOR.md) — Phase 8 visual editor & bidirectional source-canonical editing report
 - [`docs/PHASE-9-GIT-SOURCE-CONTROL.md`](docs/PHASE-9-GIT-SOURCE-CONTROL.md) — Phase 9 real Git source control, security boundaries & repository portability report
 - [`docs/PHASE-10-DEBUGGING-VERIFICATION.md`](docs/PHASE-10-DEBUGGING-VERIFICATION.md) — Phase 10 unified diagnostics, AI root-cause debugging, isolated verification & bounded autonomous debug report
+- [`docs/PHASE-11-SANDBOX-RELEASE-READINESS.md`](docs/PHASE-11-SANDBOX-RELEASE-READINESS.md) — Phase 11 containerized sandbox runtime, deployment lifecycle, accessibility, resilience & release readiness report
+- [`docs/RUNTIME-SANDBOX.md`](docs/RUNTIME-SANDBOX.md) — Containerized sandbox runtime architecture, security posture & host prerequisites
+- [`docs/DEPLOYMENT-LIFECYCLE.md`](docs/DEPLOYMENT-LIFECYCLE.md) — Multi-environment deployment, secret references, promotion, rollback & health checks
+- [`docs/RELEASE-READINESS-REPORT.md`](docs/RELEASE-READINESS-REPORT.md) — Automated release-readiness verification report
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Reconciled 12-phase roadmap (Phase 0 through Phase 11)

@@ -19,7 +19,7 @@ export function TopNav() {
           className="flex items-center gap-2.5 rounded-lg py-1 pr-2 text-left transition hover:opacity-90"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-md shadow-indigo-500/20">
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="leading-tight">
             <div className="flex items-center gap-2">
@@ -27,7 +27,7 @@ export function TopNav() {
                 NOVA BUILDER
               </span>
               <span className="hidden rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-indigo-300 uppercase sm:inline-block">
-                Phase 5
+                Platform
               </span>
             </div>
             <p className="hidden text-[11px] text-slate-400 sm:block">
@@ -58,26 +58,28 @@ export function TopNav() {
         <button
           type="button"
           onClick={() => setView("dashboard")}
+          aria-current={view === "dashboard" ? "page" : undefined}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition sm:text-sm ${
             view === "dashboard"
               ? "bg-slate-800 text-white"
               : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
           }`}
         >
-          <FolderKanban className="h-4 w-4" />
+          <FolderKanban className="h-4 w-4" aria-hidden="true" />
           <span>Projects</span>
         </button>
 
         <button
           type="button"
           onClick={() => setView("settings")}
+          aria-current={view === "settings" ? "page" : undefined}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition sm:text-sm ${
             view === "settings"
               ? "bg-slate-800 text-white"
               : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
           }`}
         >
-          <Settings className="h-4 w-4" />
+          <Settings className="h-4 w-4" aria-hidden="true" />
           <span>Settings</span>
         </button>
       </nav>

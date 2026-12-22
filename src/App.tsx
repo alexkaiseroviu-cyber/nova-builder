@@ -11,10 +11,15 @@ function AppShell() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <TopNav />
-      {view === "dashboard" && <DashboardView />}
-      {view === "workspace" && <WorkspaceView />}
-      {view === "settings" && <SettingsView />}
+      <div id="main-content" tabIndex={-1} className="outline-none">
+        {view === "dashboard" && <DashboardView />}
+        {view === "workspace" && <WorkspaceView />}
+        {view === "settings" && <SettingsView />}
+      </div>
     </div>
   );
 }

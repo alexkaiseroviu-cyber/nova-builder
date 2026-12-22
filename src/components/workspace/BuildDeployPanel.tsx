@@ -20,8 +20,10 @@ import type {
   ProductionBuildTarget,
 } from "../../core/build/contracts";
 import type {
+  DeploymentEnvironment,
   DeploymentProviderSummary,
   DeploymentRecord,
+  EnvironmentConfig,
 } from "../../core/deployment/contracts";
 import { DeploymentGatewayClient } from "../../core/deployment/deploymentClient";
 import type { ExportReport } from "../../core/export/contracts";
@@ -114,7 +116,11 @@ export function BuildDeployPanel({
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "nova-app"
   );
-  const [deployEnv, setDeployEnv] = useState<"production" | "preview">("production");
+  const [deployEnv, setDeployEnv] = useState<DeploymentEnvironment>("production");
+  const [environments, setEnvironments] = useState<EnvironmentConfig[]>([]);
+  const [newSecretKey, setNewSecretKey] = useState("");
+  const [newSecretRef, setNewSecretRef] = useState("");
+  const [healthBusyId, setHealthBusyId] = useState<string | null>(null);
   const [deployDbEngine, setDeployDbEngine] = useState<"postgresql" | "sqlite">("postgresql");
   const [deployHistory, setDeployHistory] = useState<DeploymentRecord[]>([]);
   const [activeDeployment, setActiveDeployment] = useState<DeploymentRecord | null>(null);
@@ -129,10 +135,11 @@ export function BuildDeployPanel({
   const loadHistoryAndProviders = useCallback(async () => {
     if (!gatewayReachable) return;
     try {
-      const [bh, provRes, dh] = await Promise.all([
+      const [bh, provRes, dh, envRes] = await Promise.all([
         buildClient.getBuildHistory(projectId),
         deployClient.listProviders(),
         deployClient.getDeploymentHistory(projectId),
+        deployClient.getEnvironments(projectId).catch(() => ({ environments: [] })),
       ]);
       setBuildHistory(bh.history);
       if (bh.activeBuild) setLatestBuild(bh.activeBuild);
@@ -140,6 +147,7 @@ export function BuildDeployPanel({
       setProviders(provRes.providers);
       setDeployHistory(dh.deployments);
       if (dh.deployments[0]) setActiveDeployment(dh.deployments[0]);
+      setEnvironments(envRes.environments);
     } catch {
       // Gateway offline or transient error handled gracefully
     }
@@ -232,6 +240,8 @@ export function BuildDeployPanel({
           targetName: targetName.trim(),
           environment: deployEnv,
           databaseEngine: deployDbEngine,
+          secretRefs: activeEnvConfig?.secretRefs,
+          healthCheckPath: activeEnvConfig?.healthCheckPath,
         },
       });
       setActiveDeployment(record);
@@ -242,6 +252,112 @@ export function BuildDeployPanel({
       setDeployError(err instanceof Error ? err.message : "Deployment action failed.");
     } finally {
       setIsDeploying(false);
+    }
+  };
+
+  const activeEnvConfig = environments.find((e) => e.environment === deployEnv);
+
+  const handleAddSecretRef = async () => {
+    if (!gatewayReachable) return;
+    const key = newSecretKey.trim().toUpperCase();
+    const refName = newSecretRef.trim().toUpperCase();
+    if (!key || !refName) return;
+    setDeployError(null);
+    try {
+      const current = activeEnvConfig ?? {
+        environment: deployEnv,
+        targetName: targetName.trim() || projectId,
+        healthCheckPath: "/",
+        publicEnv: {},
+        secretRefs: [],
+      };
+      const updated = await deployClient.saveEnvironment(projectId, {
+        ...current,
+        targetName: targetName.trim() || current.targetName,
+        secretRefs: [
+          ...current.secretRefs.filter((r) => r.key !== key),
+          { key, refName, required: true },
+        ],
+      });
+      setEnvironments((prev) => [
+        ...prev.filter((e) => e.environment !== updated.environment),
+        updated,
+      ]);
+      setNewSecretKey("");
+      setNewSecretRef("");
+    } catch (err) {
+      setDeployError(err instanceof Error ? err.message : "Failed to save secret reference.");
+    }
+  };
+
+  const handleHealthCheck = async (deploymentId: string) => {
+    if (!gatewayReachable) return;
+    setHealthBusyId(deploymentId);
+    setDeployError(null);
+    try {
+      await deployClient.checkHealth(deploymentId, activeEnvConfig?.healthCheckPath);
+      const dh = await deployClient.getDeploymentHistory(projectId);
+      setDeployHistory(dh.deployments);
+      const updated = dh.deployments.find((d) => d.deploymentId === deploymentId);
+      if (updated) setActiveDeployment(updated);
+    } catch (err) {
+      setDeployError(err instanceof Error ? err.message : "Health check failed.");
+    } finally {
+      setHealthBusyId(null);
+    }
+  };
+
+  const handlePromote = async (sourceDeploymentId: string) => {
+    if (!gatewayReachable || isDeploying) return;
+    setIsDeploying(true);
+    setDeployError(null);
+    try {
+      const promoted = await deployClient.promoteDeployment({
+        projectId,
+        sourceDeploymentId,
+        targetEnvironment: "production",
+        confirmed: true,
+      });
+      setActiveDeployment(promoted);
+      const dh = await deployClient.getDeploymentHistory(projectId);
+      setDeployHistory(dh.deployments);
+    } catch (err) {
+      setDeployError(err instanceof Error ? err.message : "Promotion failed.");
+    } finally {
+      setIsDeploying(false);
+    }
+  };
+
+  const handleRollback = async (targetDeploymentId: string) => {
+    if (!gatewayReachable || isDeploying) return;
+    setIsDeploying(true);
+    setDeployError(null);
+    try {
+      const rolledBack = await deployClient.rollbackDeployment({
+        projectId,
+        targetDeploymentId,
+        confirmed: true,
+      });
+      setActiveDeployment(rolledBack);
+      const dh = await deployClient.getDeploymentHistory(projectId);
+      setDeployHistory(dh.deployments);
+    } catch (err) {
+      setDeployError(err instanceof Error ? err.message : "Rollback failed.");
+    } finally {
+      setIsDeploying(false);
+    }
+  };
+
+  const handleCancelDeploy = async (deploymentId: string) => {
+    if (!gatewayReachable) return;
+    setDeployError(null);
+    try {
+      const cancelled = await deployClient.cancelDeployment(deploymentId);
+      setActiveDeployment(cancelled);
+      const dh = await deployClient.getDeploymentHistory(projectId);
+      setDeployHistory(dh.deployments);
+    } catch (err) {
+      setDeployError(err instanceof Error ? err.message : "Cancellation failed.");
     }
   };
 
@@ -568,7 +684,11 @@ export function BuildDeployPanel({
       )}
 
       {deployError && (
-        <div className="mb-3 rounded border border-rose-500/40 bg-rose-950/40 p-2 text-[11px] text-rose-200">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-3 rounded border border-rose-500/40 bg-rose-950/40 p-2 text-[11px] text-rose-200"
+        >
           {deployError}
         </div>
       )}
@@ -615,6 +735,20 @@ export function BuildDeployPanel({
               </span>
             </div>
             <p className="mt-1 text-slate-400">{selectedProvider.summary}</p>
+            <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                API: {selectedProvider.capabilities.supportsDirectApiDeploy ? "Yes" : "Config Only"}
+              </span>
+              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                Promotion: {selectedProvider.capabilities.supportsPromotion ? "Yes" : "Prepared"}
+              </span>
+              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                Rollback: {selectedProvider.capabilities.supportsRollback ? "Yes" : "Prepared"}
+              </span>
+              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                Cancel: {selectedProvider.capabilities.supportsCancellation ? "Yes" : "No"}
+              </span>
+            </div>
           </div>
         )}
 
@@ -634,12 +768,13 @@ export function BuildDeployPanel({
               aria-label="Deployment environment"
               value={deployEnv}
               onChange={(e) =>
-                setDeployEnv(e.target.value as "production" | "preview")
+                setDeployEnv(e.target.value as DeploymentEnvironment)
               }
               className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100"
             >
               <option value="production">production</option>
-              <option value="preview">preview</option>
+              <option value="development">development</option>
+              <option value="staging">staging</option>
             </select>
           </label>
         </div>
@@ -671,6 +806,56 @@ export function BuildDeployPanel({
               Confirm live remote deployment to {selectedProvider.name}
             </label>
           )}
+
+        <div className="mt-2.5 rounded border border-slate-800 bg-slate-950/70 p-2">
+          <div className="text-[11px] font-medium text-slate-300">
+            Secret References ({deployEnv}) — names only, values stay on gateway
+          </div>
+          {activeEnvConfig && activeEnvConfig.secretRefs.length > 0 && (
+            <ul className="mt-1 space-y-1 text-[10px]">
+              {activeEnvConfig.secretRefs.map((ref) => (
+                <li key={ref.key} className="flex items-center justify-between text-slate-300">
+                  <span className="font-mono">
+                    {ref.key} ← ${ref.refName}
+                  </span>
+                  <span
+                    className={
+                      ref.configuredOnGateway
+                        ? "text-emerald-400"
+                        : "text-amber-300"
+                    }
+                  >
+                    {ref.configuredOnGateway ? "Configured" : "Missing on gateway"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-1.5 flex gap-1.5">
+            <input
+              aria-label="App secret key"
+              placeholder="DATABASE_URL"
+              value={newSecretKey}
+              onChange={(e) => setNewSecretKey(e.target.value)}
+              className="w-1/2 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-100"
+            />
+            <input
+              aria-label="Gateway secret reference name"
+              placeholder="PROD_DATABASE_URL"
+              value={newSecretRef}
+              onChange={(e) => setNewSecretRef(e.target.value)}
+              className="w-1/2 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-100"
+            />
+            <button
+              type="button"
+              onClick={() => void handleAddSecretRef()}
+              disabled={!gatewayReachable || !newSecretKey.trim() || !newSecretRef.trim()}
+              className="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+            >
+              Add Ref
+            </button>
+          </div>
+        </div>
 
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -707,23 +892,65 @@ export function BuildDeployPanel({
 
       {activeDeployment && (
         <section className="mb-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-white">
-              {activeDeployment.providerName} ·{" "}
+              {activeDeployment.version ? `${activeDeployment.version} · ` : ""}
+              {activeDeployment.providerName} ({activeDeployment.environment}) ·{" "}
               <span className="text-indigo-300">{activeDeployment.state}</span>
             </span>
-            {activeDeployment.executedRemotely && (
-              <button
-                type="button"
-                onClick={() =>
-                  void handleRefreshDeployment(activeDeployment.deploymentId)
-                }
-                className="text-[11px] text-indigo-300 hover:underline"
-              >
-                Poll Status
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {activeDeployment.deploymentUrl && (
+                <button
+                  type="button"
+                  disabled={healthBusyId === activeDeployment.deploymentId}
+                  onClick={() => void handleHealthCheck(activeDeployment.deploymentId)}
+                  className="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-emerald-300 hover:bg-slate-800"
+                >
+                  {healthBusyId === activeDeployment.deploymentId ? "Checking..." : "Health Check"}
+                </button>
+              )}
+              {activeDeployment.executedRemotely && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleRefreshDeployment(activeDeployment.deploymentId)
+                  }
+                  className="text-[11px] text-indigo-300 hover:underline"
+                >
+                  Poll Status
+                </button>
+              )}
+              {activeDeployment.executedRemotely &&
+                (activeDeployment.state === "queued" ||
+                  activeDeployment.state === "building" ||
+                  activeDeployment.state === "deploying") && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCancelDeploy(activeDeployment.deploymentId)}
+                    className="rounded border border-rose-500/40 px-2 py-0.5 text-[10px] text-rose-300 hover:bg-rose-950/50"
+                  >
+                    Cancel
+                  </button>
+                )}
+            </div>
           </div>
+          {activeDeployment.manifest && (
+            <div className="mt-1 font-mono text-[10px] text-slate-400">
+              Manifest {activeDeployment.manifest.version} · SHA {activeDeployment.manifest.filesHash} · {activeDeployment.manifest.fileCount} files
+            </div>
+          )}
+          {activeDeployment.healthCheck && (
+            <div className="mt-1 rounded bg-slate-950 px-2 py-1 text-[10px] text-slate-300">
+              Health: <strong>{activeDeployment.healthCheck.status}</strong> — {activeDeployment.healthCheck.message}
+            </div>
+          )}
+          {activeDeployment.recoveryGuidance && activeDeployment.recoveryGuidance.length > 0 && (
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[10px] text-amber-300">
+              {activeDeployment.recoveryGuidance.map((tip, i) => (
+                <li key={i}>{tip}</li>
+              ))}
+            </ul>
+          )}
           <p className="mt-1 text-[11px] text-slate-300">
             {activeDeployment.summary}
           </p>
@@ -770,12 +997,36 @@ export function BuildDeployPanel({
             {deployHistory.slice(0, 8).map((d) => (
               <li
                 key={d.deploymentId}
-                className="flex items-center justify-between rounded bg-slate-950/70 px-2 py-1"
+                className="flex flex-wrap items-center justify-between gap-1.5 rounded bg-slate-950/70 px-2 py-1.5"
               >
                 <span>
-                  {d.providerName} ({d.targetName})
+                  {d.version ? <strong className="mr-1 text-indigo-300">{d.version}</strong> : null}
+                  {d.providerName} ({d.targetName} · {d.environment})
                 </span>
-                <span className="text-slate-400">{d.state}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-400">{d.state}</span>
+                  {(d.state === "succeeded" || d.state === "prepared-only") &&
+                    d.environment !== "production" && (
+                      <button
+                        type="button"
+                        onClick={() => void handlePromote(d.deploymentId)}
+                        disabled={isDeploying}
+                        className="rounded border border-indigo-500/40 px-1.5 py-0.5 text-[10px] text-indigo-300 hover:bg-indigo-950/50"
+                      >
+                        Promote
+                      </button>
+                    )}
+                  {(d.state === "succeeded" || d.state === "prepared-only") && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRollback(d.deploymentId)}
+                      disabled={isDeploying}
+                      className="rounded border border-amber-500/40 px-1.5 py-0.5 text-[10px] text-amber-300 hover:bg-amber-950/50"
+                    >
+                      Rollback
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

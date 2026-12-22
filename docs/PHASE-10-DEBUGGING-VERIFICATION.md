@@ -46,6 +46,6 @@ Phase 10 integrates a real, end-to-end **AI Debugging, Automated Testing & Verif
 
 ## Known Limitations
 
-- **Host-Level Isolation Only:** Verification processes run as isolated OS child processes with scrubbed environments and process-group cleanup, not inside Docker/OCI containers (containerized sandboxing is planned for Phase 11).
+- **Host-Level Isolation Only:** Verification processes run as isolated OS child processes with scrubbed environments and process-group cleanup, not inside Docker/OCI containers (optional Docker/OCI containerized sandboxing is now shipped in Phase 11 via `gateway/sandbox/`; see `docs/RUNTIME-SANDBOX.md`).
 - **Allowlisted Checks Only:** Custom arbitrary `package.json` shell scripts are intentionally not executed via a shell for security; projects relying on custom shell pipelines should use standard TypeScript, ESLint, Vitest, Node test runner, Vite, or SQL migrations.
 - **Browser E2E / Live Network Assertions:** Headless browser E2E checks (e.g., Playwright) are not executed inside the local verification runner yet; browser console/runtime diagnostics are ingested live from the Phase 5/6 Preview panel.

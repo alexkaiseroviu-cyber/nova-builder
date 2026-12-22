@@ -1,8 +1,12 @@
 import type {
+  DeploymentHealthCheckResult,
   DeploymentProviderSummary,
   DeploymentRecord,
   DeploymentValidationResult,
+  EnvironmentConfig,
   ExecuteDeploymentRequest,
+  PromoteDeploymentRequest,
+  RollbackDeploymentRequest,
 } from "./contracts.js";
 
 export interface PostgresInspectRequest {
@@ -22,10 +26,7 @@ export class DeploymentGatewayClient {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
 
-  private async requestJson<T>(
-    path: string,
-    init?: RequestInit
-  ): Promise<T> {
+  private async requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
       headers: {
@@ -96,5 +97,51 @@ export class DeploymentGatewayClient {
     return this.requestJson<DeploymentRecord>(
       `/api/deploy/status?deploymentId=${encodeURIComponent(deploymentId)}`
     );
+  }
+
+  public getEnvironments(
+    projectId: string
+  ): Promise<{ environments: EnvironmentConfig[] }> {
+    return this.requestJson<{ environments: EnvironmentConfig[] }>(
+      `/api/deploy/environments?projectId=${encodeURIComponent(projectId)}`
+    );
+  }
+
+  public saveEnvironment(
+    projectId: string,
+    environment: Omit<EnvironmentConfig, "updatedAt">
+  ): Promise<EnvironmentConfig> {
+    return this.requestJson<EnvironmentConfig>("/api/deploy/environments", {
+      method: "POST",
+      body: JSON.stringify({ projectId, environment }),
+    });
+  }
+
+  public checkHealth(
+    deploymentId: string,
+    healthCheckPath?: string
+  ): Promise<DeploymentHealthCheckResult> {
+    return this.requestJson<DeploymentHealthCheckResult>("/api/deploy/health", {
+      method: "POST",
+      body: JSON.stringify({ deploymentId, healthCheckPath }),
+    });
+  }
+
+  public promoteDeployment(
+    request: PromoteDeploymentRequest
+  ): Promise<DeploymentRecord> {
+    return this.requestJson<DeploymentRecord>("/api/deploy/promote", {
+      method: "POST",
+      body: JSON.stringify(request),
+    });
+  }
+
+  public rollbackDeployment(
+    request: RollbackDeploymentRequest
+  ): Promise<DeploymentRecord> {
+    return this.requestJson<DeploymentRecord>("/api/deploy/rollback", {
+      method: "POST",
+      body: JSON.stringify(request),
+    });
   }
 }

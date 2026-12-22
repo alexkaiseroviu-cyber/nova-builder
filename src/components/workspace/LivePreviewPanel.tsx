@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { SandboxGatewayClient } from "../../core/sandbox/sandboxClient";
+import type { SandboxBackendKind, SandboxCapabilities, SandboxInstanceSnapshot } from "../../core/sandbox/contracts";
 import {
   AlertTriangle,
   ExternalLink,
@@ -52,6 +54,7 @@ interface LivePreviewPanelProps {
   onFixWithAI?: (diagnostics: RuntimeDiagnostic[]) => void;
   onVisualMessage?: (message: PreviewToHostVisualMessage) => void;
   onOpenVisualEditor?: () => void;
+  projectId?: string;
 }
 
 export function LivePreviewPanel({
@@ -71,7 +74,44 @@ export function LivePreviewPanel({
   onFixWithAI,
   onVisualMessage,
   onOpenVisualEditor,
+  projectId,
 }: LivePreviewPanelProps) {
+  const sandboxClient = useMemo(() => new SandboxGatewayClient(), []);
+  const [sandboxCaps, setSandboxCaps] = useState<SandboxCapabilities | null>(null);
+  const [selectedBackend, setSelectedBackend] = useState<SandboxBackendKind>("local-process");
+  const [sandboxStatus, setSandboxStatus] = useState<SandboxInstanceSnapshot | null>(null);
+  const [sandboxNotice, setSandboxNotice] = useState<string | null>(null);
+
+  const refreshSandboxInfo = useCallback(async () => {
+    if (!gatewayReachable) return;
+    try {
+      const caps = await sandboxClient.getCapabilities();
+      setSandboxCaps(caps);
+      if (projectId) {
+        const inst = await sandboxClient.getStatus(projectId).catch(() => null);
+        setSandboxStatus(inst);
+      }
+    } catch {
+      // Gateway offline or sandbox route unavailable
+    }
+  }, [gatewayReachable, projectId, sandboxClient]);
+
+  useEffect(() => {
+    void refreshSandboxInfo();
+  }, [refreshSandboxInfo]);
+
+  const handleCleanupStaleSandboxes = async () => {
+    if (!gatewayReachable) return;
+    try {
+      const rep = await sandboxClient.cleanupStale();
+      setSandboxNotice(
+        `Cleaned ${rep.removedContainers.length} container(s), ${rep.removedNetworks.length} network(s).`
+      );
+      await refreshSandboxInfo();
+    } catch (err) {
+      setSandboxNotice(err instanceof Error ? err.message : "Cleanup failed.");
+    }
+  };
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const validatedUrl = useMemo(
@@ -166,6 +206,59 @@ export function LivePreviewPanel({
       className="flex h-full min-h-0 flex-1 flex-col bg-slate-950"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2">
+        <div
+          data-testid="sandbox-runtime-bar"
+          className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5 text-[11px]"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-slate-300">
+              <span className="text-slate-400">Runtime:</span>
+              <select
+                aria-label="Sandbox runtime backend"
+                value={selectedBackend}
+                onChange={(e) => setSelectedBackend(e.target.value as SandboxBackendKind)}
+                className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-100"
+              >
+                <option value="local-process">Local Process (Host)</option>
+                <option
+                  value="docker-oci"
+                  disabled={Boolean(sandboxCaps && !sandboxCaps.daemonReachable)}
+                >
+                  Docker / OCI Container {sandboxCaps?.daemonReachable ? "(Available)" : "(Unavailable)"}
+                </option>
+              </select>
+            </label>
+            <span
+              className={
+                "rounded px-1.5 py-0.5 text-[10px] font-medium " +
+                (sandboxStatus?.backend === "docker-oci"
+                  ? "bg-emerald-950 text-emerald-300"
+                  : "bg-amber-950/70 text-amber-200")
+              }
+              title={sandboxCaps?.reason ?? "Local child-process runtime without container isolation."}
+            >
+              {sandboxStatus?.backend === "docker-oci"
+                ? "Container-Isolated (OCI)"
+                : "Local Process (Not Container-Isolated)"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {sandboxNotice && (
+              <span className="text-[10px] text-slate-400" role="status" aria-live="polite">
+                {sandboxNotice}
+              </span>
+            )}
+            {sandboxCaps?.daemonReachable && (
+              <button
+                type="button"
+                onClick={() => void handleCleanupStaleSandboxes()}
+                className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
+              >
+                Cleanup Stale
+              </button>
+            )}
+          </div>
+        </div>
         {(compatibility.hasBackend || status.backend || status.database) && (
           <div className="flex w-full flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 pb-1.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">

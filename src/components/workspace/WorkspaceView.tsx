@@ -65,6 +65,14 @@ import { GitPanel } from "../git/GitPanel";
 import { DebugVerificationPanel } from "../debugging/DebugVerificationPanel";
 import type { GitStatus } from "../../core/git/contracts";
 import { SearchPanel } from "./SearchPanel";
+import {
+  dismissInterruptedTask,
+  getInterruptedTasks,
+  listDraftBuffers,
+  clearDraftBuffer,
+  type ActiveTaskEntry,
+  type DraftBufferEntry,
+} from "../../core/resilience/taskJournal";
 
 type SidebarTab = "files" | "search";
 type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" | "build" | "deploy" | "git" | "debug";
@@ -97,6 +105,14 @@ export function WorkspaceView() {
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [interruptedTasks, setInterruptedTasks] = useState<ActiveTaskEntry[]>([]);
+  const [recoverableDrafts, setRecoverableDrafts] = useState<DraftBufferEntry[]>([]);
+
+  useEffect(() => {
+    if (!activeProject) return;
+    setInterruptedTasks(getInterruptedTasks(activeProject.id));
+    setRecoverableDrafts(listDraftBuffers(activeProject.id));
+  }, [activeProject]);
   const [isSaving, setIsSaving] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteFileTarget, setDeleteFileTarget] = useState<string | null>(null);
@@ -1005,6 +1021,57 @@ export function WorkspaceView() {
         </div>
       )}
 
+      {(interruptedTasks.length > 0 || recoverableDrafts.length > 0) && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="resilience-recovery-banner"
+          className="mx-4 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200"
+        >
+          <span>
+            {interruptedTasks.length > 0
+              ? `Recovered from interrupted session: ${interruptedTasks.map((t) => t.label).join(", ")}. `
+              : ""}
+            {recoverableDrafts.length > 0
+              ? `${recoverableDrafts.length} unsaved draft buffer(s) preserved.`
+              : "Project files remain intact."}
+          </span>
+          <div className="flex items-center gap-2">
+            {recoverableDrafts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextDrafts: Record<string, string> = { ...drafts };
+                  for (const d of recoverableDrafts) {
+                    nextDrafts[d.filePath] = d.content;
+                    clearDraftBuffer(activeProject.id, d.filePath);
+                  }
+                  setDrafts(nextDrafts);
+                  setRecoverableDrafts([]);
+                }}
+                className="rounded border border-amber-400/40 bg-amber-900/40 px-2 py-0.5 text-[11px] font-medium text-amber-100 hover:bg-amber-800/50"
+              >
+                Restore Drafts
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                for (const t of interruptedTasks) dismissInterruptedTask(t.taskId);
+                for (const d of recoverableDrafts) {
+                  clearDraftBuffer(activeProject.id, d.filePath);
+                }
+                setInterruptedTasks([]);
+                setRecoverableDrafts([]);
+              }}
+              className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Three-pane studio layout */}
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         {/* Left Sidebar: Files / Search tabs */}
@@ -1343,6 +1410,7 @@ export function WorkspaceView() {
         ) : rightPanelMode === "preview" ? (
           <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
             <LivePreviewPanel
+              projectId={activeProject.id}
               status={runtimeStatus}
               compatibility={runtimeCompatibility}
               gatewayReachable={gatewayHealth.online}

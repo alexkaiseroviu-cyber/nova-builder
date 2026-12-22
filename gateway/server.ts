@@ -24,7 +24,10 @@ import { RuntimeManager } from "./runtime/runtimeManager.js";
 import type { ProductionBuildConfig } from "../src/core/build/contracts.js";
 import type {
   DeploymentTargetConfig,
+  EnvironmentConfig,
   ExecuteDeploymentRequest,
+  PromoteDeploymentRequest,
+  RollbackDeploymentRequest,
 } from "../src/core/deployment/contracts.js";
 import type { ExportProjectOptions } from "../src/core/export/contracts.js";
 import { ProductionBuildEngine } from "./build/productionBuildEngine.js";
@@ -37,6 +40,8 @@ import { GitRepositoryManager } from "./git/gitRepositoryManager.js";
 import { handleGitRoute } from "./git/gitRoutes.js";
 import { VerificationRunner } from "./verification/verificationRunner.js";
 import { handleVerificationRoute } from "./verification/verificationRoutes.js";
+import { SandboxManager } from "./sandbox/sandboxManager.js";
+import { handleSandboxRoute } from "./sandbox/sandboxRoutes.js";
 import { WorkspaceSecurityError } from "./runtime/workspaceMaterializer.js";
 import type { DnsLookupFn } from "./ssrfGuard.js";
 
@@ -53,6 +58,7 @@ export interface GatewayServerOptions {
   postgresAdapter?: PostgresDatabaseAdapter;
   gitManager?: GitRepositoryManager;
   verificationRunner?: VerificationRunner;
+  sandboxManager?: SandboxManager;
   allowedOrigins?: string[];
   maxBodyBytes?: number;
 }
@@ -350,6 +356,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
   postgresAdapter: PostgresDatabaseAdapter;
   gitManager: GitRepositoryManager;
   verificationRunner: VerificationRunner;
+  sandboxManager: SandboxManager;
 } {
   const env = options.env ?? process.env;
 
@@ -381,6 +388,8 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     new GitRepositoryManager({ env, dnsLookup: options.dnsLookup });
   const verificationRunner =
     options.verificationRunner ?? new VerificationRunner({ hostEnv: env });
+  const sandboxManager =
+    options.sandboxManager ?? new SandboxManager({ runtimeManager });
   const allowedOrigins = parseAllowedOrigins(options.allowedOrigins, env);
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
@@ -430,6 +439,24 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     const pathname = url.pathname;
 
     try {
+      if (pathname.startsWith("/api/sandbox/")) {
+        const handled = await handleSandboxRoute(
+          req,
+          res,
+          pathname,
+          url.searchParams,
+          sandboxManager,
+          {
+            readJsonBody: (r, max) => readJsonBody(r, max),
+            sendJson,
+            sendError: (r, code, errCode, message) =>
+              sendJson(r, code, { error: { code: errCode, message } }),
+            maxBodyBytes,
+          }
+        );
+        if (handled) return;
+      }
+
       if (pathname.startsWith("/api/verification/")) {
         const handled = await handleVerificationRoute(
           req,
@@ -952,6 +979,94 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
         return;
       }
 
+      if (req.method === "GET" && pathname === "/api/deploy/environments") {
+        const projectId = requireProjectId(url.searchParams.get("projectId"));
+        sendJson(res, 200, {
+          environments: deploymentManager.getEnvironments(projectId),
+        });
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/deploy/environments") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const projectId = requireProjectId(body.projectId);
+        const envConfig = body.environment as Omit<EnvironmentConfig, "updatedAt"> | undefined;
+        if (!envConfig || typeof envConfig !== "object") {
+          sendError(res, 400, "environment configuration is required.");
+          return;
+        }
+        await respondOrError(res, 400, "Invalid environment configuration.", async () =>
+          deploymentManager.saveEnvironment(projectId, envConfig)
+        );
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/deploy/health") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const deploymentId = readTrimmedString(body.deploymentId);
+        if (!deploymentId) {
+          sendError(res, 400, "deploymentId is required.");
+          return;
+        }
+        const healthCheckPath = readTrimmedString(body.healthCheckPath) || undefined;
+        await respondOrError(res, 404, "Deployment not found.", () =>
+          deploymentManager.checkHealth(deploymentId, healthCheckPath)
+        );
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/deploy/promote") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const reqPayload: PromoteDeploymentRequest = {
+          projectId: requireProjectId(body.projectId),
+          sourceDeploymentId: readTrimmedString(body.sourceDeploymentId),
+          targetEnvironment:
+            body.targetEnvironment === "staging" ? "staging" : "production",
+          confirmed: body.confirmed === true,
+          targetName: readTrimmedString(body.targetName) || undefined,
+          customDomain: readTrimmedString(body.customDomain) || undefined,
+        };
+        if (!reqPayload.sourceDeploymentId) {
+          sendError(res, 400, "sourceDeploymentId is required.");
+          return;
+        }
+        await respondOrError(res, 400, "Promotion failed.", () =>
+          deploymentManager.promote(reqPayload)
+        );
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/deploy/rollback") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const reqPayload: RollbackDeploymentRequest = {
+          projectId: requireProjectId(body.projectId),
+          targetDeploymentId: readTrimmedString(body.targetDeploymentId),
+          confirmed: body.confirmed === true,
+          reason: readTrimmedString(body.reason) || undefined,
+        };
+        if (!reqPayload.targetDeploymentId) {
+          sendError(res, 400, "targetDeploymentId is required.");
+          return;
+        }
+        await respondOrError(res, 400, "Rollback failed.", () =>
+          deploymentManager.rollback(reqPayload)
+        );
+        return;
+      }
+
+      if (req.method === "POST" && pathname === "/api/deploy/cancel") {
+        const body = await readJsonBody(req, maxBodyBytes);
+        const deploymentId = readTrimmedString(body.deploymentId);
+        if (!deploymentId) {
+          sendError(res, 400, "deploymentId is required.");
+          return;
+        }
+        await respondOrError(res, 400, "Cancellation failed.", () =>
+          deploymentManager.cancel(deploymentId)
+        );
+        return;
+      }
+
       if (req.method === "POST" && pathname === "/api/database/postgres/health") {
         const healthBody = await readJsonBody(req, maxBodyBytes);
         const connStr = resolvePostgresConnectionString(healthBody);
@@ -1189,5 +1304,5 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     }
   }
 
-  return { server, registry, runtimeManager, buildEngine, deploymentManager, postgresAdapter, gitManager, verificationRunner };
+  return { server, registry, runtimeManager, buildEngine, deploymentManager, postgresAdapter, gitManager, verificationRunner, sandboxManager };
 }

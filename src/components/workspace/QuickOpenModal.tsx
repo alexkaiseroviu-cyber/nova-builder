@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FileCode2, Search, X } from "lucide-react";
+import { useAccessibleDialog } from "../common/useAccessibleDialog";
 import { getBaseName, getParentFolder } from "../../core/filesystem/pathValidation";
 import type { FileChangeAction } from "../../core/generation/models";
 
@@ -42,11 +43,14 @@ export function QuickOpenModal({
     setSelectedIndex(0);
   }, [query]);
 
+  const dialogRef = useAccessibleDialog({ open, onClose });
+
   if (!open) return null;
 
   return (
     <div
       role="dialog"
+      ref={dialogRef}
       aria-modal="true"
       aria-label="Quick Open file"
       className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/70 px-4 pt-20 backdrop-blur-xs"

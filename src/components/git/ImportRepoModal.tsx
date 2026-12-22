@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useAccessibleDialog } from "../common/useAccessibleDialog";
 import { FolderOpen, GitBranch, Globe, Upload, X } from "lucide-react";
 import type { GitImportResult } from "../../core/git/contracts";
 import type { GitClient } from "../../core/git/gitClient";
@@ -38,6 +39,8 @@ export function ImportRepoModal({
   const [zipFileName, setZipFileName] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const dialogRef = useAccessibleDialog({ open, onClose, disabled: busy });
 
   if (!open) return null;
 
@@ -106,7 +109,7 @@ export function ImportRepoModal({
       aria-modal="true"
       aria-label="Import Git Repository"
     >
-      <div className="w-full max-w-lg rounded-xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div ref={dialogRef} tabIndex={-1} className="w-full max-w-lg rounded-xl border border-slate-800 bg-slate-900 shadow-2xl outline-none">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <GitBranch className="h-4 w-4 text-indigo-400" />

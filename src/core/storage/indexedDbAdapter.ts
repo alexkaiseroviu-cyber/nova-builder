@@ -2,6 +2,7 @@ import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
+import { validateAndRepairProjectRecord, validateAndRepairSettingsRecord } from "./resilience";
 
 const DEFAULT_DB_NAME = "nova-builder-db";
 const DB_VERSION = 2;
@@ -98,8 +99,13 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
     const db = await this.openDatabase();
     const tx = db.transaction(PROJECTS_STORE, "readonly");
     const store = tx.objectStore(PROJECTS_STORE);
-    const results = await requestToPromise(store.getAll() as IDBRequest<Project[]>);
-    return results.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const rawResults = await requestToPromise(store.getAll() as IDBRequest<unknown[]>);
+    const recovered: Project[] = [];
+    for (const raw of rawResults) {
+      const checked = validateAndRepairProjectRecord(raw);
+      if (checked) recovered.push(checked.value);
+    }
+    return recovered.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
   public async getProject(id: string): Promise<Project | null> {
@@ -107,9 +113,11 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
     const tx = db.transaction(PROJECTS_STORE, "readonly");
     const store = tx.objectStore(PROJECTS_STORE);
     const result = await requestToPromise(
-      store.get(id) as IDBRequest<Project | undefined>
+      store.get(id) as IDBRequest<unknown>
     );
-    return result ?? null;
+    if (!result) return null;
+    const checked = validateAndRepairProjectRecord(result);
+    return checked ? checked.value : null;
   }
 
   public async saveProject(project: Project): Promise<void> {
@@ -142,9 +150,10 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
     const tx = db.transaction(SETTINGS_STORE, "readonly");
     const store = tx.objectStore(SETTINGS_STORE);
     const result = await requestToPromise(
-      store.get(SETTINGS_KEY) as IDBRequest<AppSettings | undefined>
+      store.get(SETTINGS_KEY) as IDBRequest<unknown>
     );
-    return result ?? null;
+    if (!result) return null;
+    return validateAndRepairSettingsRecord(result).value;
   }
 
   public async saveSettings(settings: AppSettings): Promise<void> {

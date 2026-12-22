@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Layers, Plus, X } from "lucide-react";
+import { useAccessibleDialog } from "../common/useAccessibleDialog";
 import type { CreateProjectInput, ProjectTemplateId } from "../../core/projects/models";
 import { PROJECT_TEMPLATES } from "../../core/projects/templates";
 
@@ -19,6 +20,8 @@ export function CreateProjectModal({
   const [templateId, setTemplateId] = useState<ProjectTemplateId>("react-web");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const dialogRef = useAccessibleDialog({ open, onClose, disabled: submitting });
 
   if (!open) return null;
 
@@ -46,6 +49,7 @@ export function CreateProjectModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-project-title"
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
     >
       <div className="w-full max-w-lg rounded-xl border border-slate-800 bg-slate-900 shadow-2xl">

@@ -19,11 +19,16 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules/@codemirror/lang-") || id.includes("node_modules/@lezer")) {
-            return "vendor-codemirror-langs";
+          if (id.includes("node_modules/@lezer/")) {
+            return "vendor-lezer";
           }
-          if (id.includes("node_modules/@codemirror")) {
-            return "vendor-codemirror-core";
+          if (
+            id.includes("node_modules/@codemirror/") ||
+            id.includes("node_modules/style-mod/") ||
+            id.includes("node_modules/w3c-keyname/") ||
+            id.includes("node_modules/crelt/")
+          ) {
+            return "vendor-codemirror";
           }
           if (id.includes("node_modules/lucide-react")) {
             return "vendor-icons";

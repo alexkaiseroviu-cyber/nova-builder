@@ -30,3 +30,9 @@ To prevent the configurable Generic HTTP provider from acting as an open interna
 Running a local Node gateway protects API keys from browser bundle exposure, XSS exfiltration of `localStorage`/IndexedDB, and accidental inclusion in exported projects. **However, a local gateway does not protect credentials from a compromised local machine or malicious local processes** that can read `.env` or inspect local environment variables.
 
 If the gateway is later hosted remotely, it must be deployed behind TLS, user authentication, per-user rate limiting, and a managed secret store (e.g., KMS/Vault).
+
+## 5. Phase 11 Container Sandbox & Secret Reference Boundaries
+
+- **Container Sandbox Hardening (`gateway/sandbox/`):** All Docker CLI invocations use `child_process.spawn(..., { shell: false })`. Containers run as non-root (`1000:1000`), with `--read-only`, `--cap-drop=ALL`, `--security-opt=no-new-privileges:true`, bounded CPU/memory/PIDs/tmpfs, and validated project-only bind mounts. Host root (`/`), `/var/run/docker.sock`, sensitive host directories, and symlinks escaping the sandbox workspace root are strictly rejected. AI provider and deployment tokens are stripped from container environments by default.
+- **Truthful Isolation Reporting:** Running in local child-process mode always reports `isolationLevel: "local-process-only"` and displays `Local Process (Not Container-Isolated)` in the Workspace UI.
+- **Deployment Secret References:** Environment configurations store only UPPER_SNAKE_CASE reference names (`key` -> `refName`). The gateway checks whether `refName` is configured in its server-side environment without ever returning secret values to the browser, deployment manifests, logs, or exported ZIP archives.

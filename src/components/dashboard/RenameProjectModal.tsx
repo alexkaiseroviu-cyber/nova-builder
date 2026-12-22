@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Pencil, X } from "lucide-react";
+import { useAccessibleDialog } from "../common/useAccessibleDialog";
 import type { Project } from "../../core/projects/models";
 
 interface RenameProjectModalProps {
@@ -23,6 +24,8 @@ export function RenameProjectModal({
       setLocalError(null);
     }
   }, [project]);
+
+  const dialogRef = useAccessibleDialog({ open: Boolean(project), onClose, disabled: submitting });
 
   if (!project) return null;
 
@@ -49,7 +52,7 @@ export function RenameProjectModal({
       aria-labelledby="rename-project-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 shadow-2xl">
+      <div ref={dialogRef} tabIndex={-1} className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 shadow-2xl outline-none">
         <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
           <div className="flex items-center gap-2">
             <Pencil className="h-4 w-4 text-indigo-400" />

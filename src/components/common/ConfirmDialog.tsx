@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { useAccessibleDialog } from "./useAccessibleDialog";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -23,6 +24,8 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const dialogRef = useAccessibleDialog({ open, onClose: onCancel, disabled: busy });
+
   if (!open) return null;
 
   return (
@@ -30,9 +33,10 @@ export function ConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-description"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+      <div ref={dialogRef} tabIndex={-1} className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl outline-none">
         <div className="flex items-start gap-3">
           {destructive && (
             <div className="rounded-lg bg-rose-500/15 p-2 text-rose-400">
@@ -46,7 +50,7 @@ export function ConfirmDialog({
             >
               {title}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+            <p id="confirm-dialog-description" className="mt-2 text-sm leading-relaxed text-slate-300">
               {description}
             </p>
           </div>

@@ -10,6 +10,8 @@ export function ErrorBanner({ message, onDismiss, onRetry }: ErrorBannerProps) {
   return (
     <div
       role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-200"
     >
       <div className="flex items-center gap-2.5">

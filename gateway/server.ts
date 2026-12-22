@@ -35,6 +35,8 @@ import { NOVA_BUILDER_VERSION } from "./shared/version.js";
 import { PostgresDatabaseAdapter } from "./runtime/postgresAdapter.js";
 import { GitRepositoryManager } from "./git/gitRepositoryManager.js";
 import { handleGitRoute } from "./git/gitRoutes.js";
+import { VerificationRunner } from "./verification/verificationRunner.js";
+import { handleVerificationRoute } from "./verification/verificationRoutes.js";
 import { WorkspaceSecurityError } from "./runtime/workspaceMaterializer.js";
 import type { DnsLookupFn } from "./ssrfGuard.js";
 
@@ -50,6 +52,7 @@ export interface GatewayServerOptions {
   deploymentManager?: DeploymentManager;
   postgresAdapter?: PostgresDatabaseAdapter;
   gitManager?: GitRepositoryManager;
+  verificationRunner?: VerificationRunner;
   allowedOrigins?: string[];
   maxBodyBytes?: number;
 }
@@ -346,6 +349,7 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
   deploymentManager: DeploymentManager;
   postgresAdapter: PostgresDatabaseAdapter;
   gitManager: GitRepositoryManager;
+  verificationRunner: VerificationRunner;
 } {
   const env = options.env ?? process.env;
 
@@ -375,6 +379,8 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
   const gitManager =
     options.gitManager ??
     new GitRepositoryManager({ env, dnsLookup: options.dnsLookup });
+  const verificationRunner =
+    options.verificationRunner ?? new VerificationRunner({ hostEnv: env });
   const allowedOrigins = parseAllowedOrigins(options.allowedOrigins, env);
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
@@ -424,6 +430,21 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     const pathname = url.pathname;
 
     try {
+      if (pathname.startsWith("/api/verification/")) {
+        const handled = await handleVerificationRoute(
+          req,
+          res,
+          pathname,
+          url,
+          verificationRunner,
+          {
+            readJsonBody: (r, max) => readJsonBody(r, max),
+            sendJson,
+          }
+        );
+        if (handled) return;
+      }
+
       if (pathname.startsWith("/api/git/")) {
         const handled = await handleGitRoute(req, res, pathname, gitManager, {
           readJsonBody: (r, max) => readJsonBody(r, max),
@@ -1168,5 +1189,5 @@ export function createGatewayServer(options: GatewayServerOptions = {}): {
     }
   }
 
-  return { server, registry, runtimeManager, buildEngine, deploymentManager, postgresAdapter, gitManager };
+  return { server, registry, runtimeManager, buildEngine, deploymentManager, postgresAdapter, gitManager, verificationRunner };
 }

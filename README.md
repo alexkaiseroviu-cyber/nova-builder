@@ -43,11 +43,12 @@ npm run dev:gateway   # Local Node AI gateway only (http://127.0.0.1:8787)
 # Quality & Verification
 npm run typecheck     # Type-check web + gateway (strict mode)
 npm run lint          # ESLint 9 flat config across src/ and gateway/
-npm test              # Run all 118 Vitest automated tests (no real API keys needed)
+npm test              # Run all 130 Vitest automated tests (no real API keys needed)
 npm run smoke:fullstack  # Run real full-stack frontend + backend + SQLite smoke test
 npm run smoke:production # Run real production build + portable ZIP export + standalone run smoke test
 npm run smoke:runtime # Run real child-process local runtime smoke test
 npm run smoke:git     # Run real end-to-end Git init/commit/branch/remote/conflict smoke test
+npm run smoke:debugging # Run real end-to-end AI debugging, atomic fix & verification smoke test
 npm run build         # Build production web bundle (dist/) + gateway (dist-gateway/)
 npm run start:gateway # Run compiled production gateway
 npm run preview       # Preview compiled web bundle
@@ -68,4 +69,5 @@ npm run preview       # Preview compiled web bundle
 - [`docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md`](docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md) — Phase 7 production build, portable export, deployment providers & PostgreSQL report
 - [`docs/PHASE-8-VISUAL-EDITOR.md`](docs/PHASE-8-VISUAL-EDITOR.md) — Phase 8 visual editor & bidirectional source-canonical editing report
 - [`docs/PHASE-9-GIT-SOURCE-CONTROL.md`](docs/PHASE-9-GIT-SOURCE-CONTROL.md) — Phase 9 real Git source control, security boundaries & repository portability report
+- [`docs/PHASE-10-DEBUGGING-VERIFICATION.md`](docs/PHASE-10-DEBUGGING-VERIFICATION.md) — Phase 10 unified diagnostics, AI root-cause debugging, isolated verification & bounded autonomous debug report
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Reconciled 12-phase roadmap (Phase 0 through Phase 11)

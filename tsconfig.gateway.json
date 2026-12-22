@@ -37,6 +37,9 @@
     "src/core/visual-editor/contracts.ts",
     "src/core/visual-editor/sourceParser.ts",
     "src/core/visual-editor/sourceInstrumentation.ts",
-    "src/core/visual-editor/previewBridge.ts"
+    "src/core/visual-editor/previewBridge.ts",
+    "src/core/debugging/contracts.ts",
+    "src/core/debugging/redaction.ts",
+    "src/core/debugging/diagnosticsEngine.ts"
   ]
 }

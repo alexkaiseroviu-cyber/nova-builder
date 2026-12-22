@@ -22,7 +22,8 @@
     "smoke:runtime": "tsx scripts/runtime-smoke-test.ts",
     "smoke:fullstack": "tsx scripts/fullstack-smoke-test.ts",
     "smoke:production": "tsx scripts/production-smoke-test.ts",
-    "smoke:git": "tsx scripts/git-smoke-test.ts"
+    "smoke:git": "tsx scripts/git-smoke-test.ts",
+    "smoke:debugging": "tsx scripts/debugging-smoke-test.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

@@ -410,6 +410,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
     gatewayClient: resolvedServices.gatewayClient,
     runtimeClient: resolvedServices.runtimeClient,
     gitClient: resolvedServices.gitClient,
+    verificationClient: resolvedServices.verificationClient,
     gatewayHealth,
     providerReports,
     refreshGatewayStatus,

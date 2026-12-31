@@ -31,7 +31,6 @@ export interface AppServices {
   settingsService: SettingsService;
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
-  plugins: InstalledPlugin[];
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
   gitClient: GitClient;
@@ -49,6 +48,7 @@ export interface AppContextValue {
   backendInfo: StorageBackendInfo;
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
+  plugins: InstalledPlugin[];
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
   gitClient: GitClient;

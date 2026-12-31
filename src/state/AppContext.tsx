@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import type { AIProviderCapabilityReport } from "../core/ai/contracts";
+import type { InstalledPlugin, PluginManifest, PluginPermission } from "../core/plugins/contracts";
 import type { GatewayHealth } from "../core/ai/gatewayClient";
 import type { GenerationRecord, GenerationRequest } from "../core/generation/models";
 import type { GeneratePlanCallbacks } from "../core/generation/orchestrator";
@@ -38,6 +39,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
 
   const [view, setView] = useState<AppView>("dashboard");
   const [projects, setProjects] = useState<Project[]>([]);
+  const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [gatewayHealth, setGatewayHealth] = useState<GatewayHealth>({
@@ -86,13 +88,15 @@ export function AppProvider({ children, services }: AppProviderProps) {
       setIsLoading(true);
       setError(null);
       try {
-        const [loadedProjects, loadedSettings] = await Promise.all([
+        const [loadedProjects, loadedSettings, loadedPlugins] = await Promise.all([
           resolvedServices.projectService.listProjects(),
           resolvedServices.settingsService.loadSettings(),
+          resolvedServices.pluginService.listInstalled(),
         ]);
         if (!cancelled) {
           setProjects(loadedProjects);
           setSettings(loadedSettings);
+          setPlugins(loadedPlugins);
         }
       } catch (err) {
         if (!cancelled) {
@@ -349,6 +353,55 @@ export function AppProvider({ children, services }: AppProviderProps) {
     return updated;
   }, [resolvedServices]);
 
+  const refreshPlugins = useCallback(async (): Promise<InstalledPlugin[]> => {
+    const loaded = await resolvedServices.pluginService.listInstalled();
+    setPlugins(loaded);
+    return loaded;
+  }, [resolvedServices]);
+
+  const installPlugin = useCallback(
+    async (
+      manifest: PluginManifest,
+      permissions: readonly PluginPermission[]
+    ): Promise<InstalledPlugin> => {
+      setError(null);
+      const installed = await resolvedServices.pluginService.install(
+        manifest,
+        permissions
+      );
+      setPlugins((current) =>
+        [...current.filter((plugin) => plugin.id !== installed.id), installed]
+          .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name))
+      );
+      return installed;
+    },
+    [resolvedServices]
+  );
+
+  const setPluginEnabled = useCallback(
+    async (pluginId: string, enabled: boolean): Promise<InstalledPlugin> => {
+      setError(null);
+      const updated = await resolvedServices.pluginService.setEnabled(
+        pluginId,
+        enabled
+      );
+      setPlugins((current) =>
+        current.map((plugin) => (plugin.id === pluginId ? updated : plugin))
+      );
+      return updated;
+    },
+    [resolvedServices]
+  );
+
+  const uninstallPlugin = useCallback(
+    async (pluginId: string): Promise<void> => {
+      setError(null);
+      await resolvedServices.pluginService.uninstall(pluginId);
+      setPlugins((current) => current.filter((plugin) => plugin.id !== pluginId));
+    },
+    [resolvedServices]
+  );
+
   const listGenerationHistory = useCallback(
     async (projectId: string): Promise<GenerationRecord[]> => {
       return resolvedServices.generationOrchestrator.listHistory(projectId);
@@ -407,6 +460,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
     backendInfo: resolvedServices.storage.backendInfo,
     aiRegistry: resolvedServices.aiRegistry,
     deploymentRegistry: resolvedServices.deploymentRegistry,
+    plugins,
     gatewayClient: resolvedServices.gatewayClient,
     runtimeClient: resolvedServices.runtimeClient,
     gitClient: resolvedServices.gitClient,
@@ -438,6 +492,10 @@ export function AppProvider({ children, services }: AppProviderProps) {
     generatePlan,
     applyGeneration,
     rollbackGeneration,
+    refreshPlugins,
+    installPlugin,
+    setPluginEnabled,
+    uninstallPlugin,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

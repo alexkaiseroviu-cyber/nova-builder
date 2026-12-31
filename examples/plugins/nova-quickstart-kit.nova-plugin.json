@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 1,
+  "id": "org.nova.quickstart",
+  "name": "NOVA Quickstart Kit",
+  "version": "1.0.0",
+  "description": "Adds a starter documentation file and copies a reusable project note.",
+  "author": "NOVA BUILDER",
+  "homepage": "https://github.com/alexkaiseroviu-cyber/nova-builder",
+  "permissions": [
+    "workspace.files.write",
+    "clipboard.write"
+  ],
+  "commands": [
+    {
+      "id": "create-project-notes",
+      "name": "Create Project Notes",
+      "description": "Creates docs/PROJECT-NOTES.md in the active project.",
+      "action": {
+        "type": "create-file",
+        "path": "docs/PROJECT-NOTES.md",
+        "content": "# Project Notes\n\n## Purpose\n\n## Architecture\n\n## Decisions\n"
+      }
+    },
+    {
+      "id": "copy-review-checklist",
+      "name": "Copy Review Checklist",
+      "description": "Copies a reusable release review checklist.",
+      "action": {
+        "type": "copy-text",
+        "text": "Release review: typecheck, lint, tests, production build, security review, runtime smoke test, deployment verification."
+      }
+    }
+  ]
+}

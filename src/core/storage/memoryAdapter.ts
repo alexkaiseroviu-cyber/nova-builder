@@ -1,12 +1,14 @@
 import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
+import type { InstalledPlugin } from "../plugins/contracts";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
 
 export class MemoryStorageAdapter implements NovaStorageAdapter {
   private readonly projects = new Map<string, Project>();
   private readonly generations = new Map<string, GenerationRecord>();
   private settings: AppSettings | null = null;
+  private readonly plugins = new Map<string, InstalledPlugin>();
 
   public readonly backendInfo: StorageBackendInfo = {
     id: "memory",
@@ -58,6 +60,25 @@ export class MemoryStorageAdapter implements NovaStorageAdapter {
 
   public async saveGeneration(record: GenerationRecord): Promise<void> {
     this.generations.set(record.id, structuredClone(record));
+  }
+
+  public async listPlugins(): Promise<InstalledPlugin[]> {
+    return Array.from(this.plugins.values())
+      .map((plugin) => structuredClone(plugin))
+      .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+  }
+
+  public async getPlugin(id: string): Promise<InstalledPlugin | null> {
+    const found = this.plugins.get(id);
+    return found ? structuredClone(found) : null;
+  }
+
+  public async savePlugin(plugin: InstalledPlugin): Promise<void> {
+    this.plugins.set(plugin.id, structuredClone(plugin));
+  }
+
+  public async deletePlugin(id: string): Promise<void> {
+    this.plugins.delete(id);
   }
 
   public async deleteGenerationsForProject(projectId: string): Promise<void> {

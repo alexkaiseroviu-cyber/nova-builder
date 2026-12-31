@@ -14,6 +14,7 @@ nova-builder/
 │   │   ├── ai/                 # Shared contracts, NovaProviderError, NovaStreamEvent, GatewayAIClient
 │   │   ├── filesystem/         # Canonical path validation, file tree builder, multi-file search, formatter, LCS diff, CodeMirror 6 setup
 │   │   ├── generation/         # Context builder, untrusted JSON parser, atomic diff/apply/rollback, GenerationOrchestrator
+│   │   ├── plugins/            # Versioned plugin manifests, capability validation, registry, installation lifecycle
 │   │   └── deployment/         # DeploymentConnector contracts & DeploymentConnectorRegistry
 │   ├── state/                  # AppProvider & dependency-injected AppServices
 │   ├── components/             # Dashboard, Workspace, Settings (+ ProviderPlayground), Common
@@ -38,7 +39,7 @@ nova-builder/
 
 ## 3. Core Data Models & Persistence
 
-- **Projects & Files:** Persisted locally in IndexedDB (`nova-builder-db`, schema v2 — `projects`, `settings`, and `generations` stores) via `IndexedDBStorageAdapter`. All persistence goes through `NovaStorageAdapter`.
+- **Projects & Files:** Persisted locally in IndexedDB (`nova-builder-db`, schema v3 — `projects`, `settings`, `generations`, and `plugins` stores) via `IndexedDBStorageAdapter`. All persistence goes through `NovaStorageAdapter`.
 - **Settings:** Only non-secret configuration (selected provider, model, endpoint URLs, timeout, Generic HTTP non-secret mapping, editor font size) is stored in IndexedDB.
 
 ## 4. Shared AI Error & Streaming Contracts
@@ -90,3 +91,12 @@ nova-builder/
 - `src/core/deployment/` & `gateway/deployment/deploymentManager.ts` — `development`/`staging`/`production` environment definitions, gateway-verified secret references (values never leave the gateway), deterministic SHA-256 `DeploymentManifest` versioning (`v1`, `v2`, ...), SSRF-safe health checks, staging-to-production promotion, versioned rollback, cancellation, and failure recovery guidance integrated into `BuildDeployPanel.tsx`.
 - `src/components/common/useAccessibleDialog.ts`, `src/index.css`, `src/App.tsx`, `TopNav.tsx`, `ErrorBanner.tsx`, & modal components — WCAG focus trap, Escape-to-close, focus restoration, skip-to-main-content link, `aria-current="page"`, `aria-live="assertive"` error announcements, high-contrast `:focus-visible`, and `prefers-reduced-motion`.
 - `src/core/storage/resilience.ts` & `src/core/resilience/taskJournal.ts` — IndexedDB corruption repair (`validateAndRepairProjectRecord` / `validateAndRepairSettingsRecord`), cross-session interrupted task journal, unsaved draft buffer recovery banner in `WorkspaceView.tsx`, and structured operational failure classification.
+
+
+## Phase 12 — Plugin Platform Foundation
+
+- `src/core/plugins/` — Versioned NOVA Plugin Manifest v1, strict manifest validation, typed command/action contracts, permission checks, registry, and persistent install/enable/disable/uninstall lifecycle.
+- `src/core/storage/` — IndexedDB schema v3 adds the `plugins` store; the memory adapter implements the same plugin persistence contract.
+- `src/components/plugins/PluginsView.tsx` — Plugin Studio imports and previews manifests, requests explicit permission grants, lists installed extensions, and runs supported commands.
+- **Execution boundary:** Imported packages are declarative JSON manifests, not executable JavaScript. The host supports only project-relative file creation, clipboard text, and HTTPS link opening. There is no arbitrary code execution, shell access, unrestricted filesystem access, network-fetch API, or access to AI gateway secrets.
+- See [`docs/PHASE-12-PLUGIN-PLATFORM.md`](./PHASE-12-PLUGIN-PLATFORM.md) for the manifest contract, supported capabilities, security boundaries, and verification steps.

@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 import { createDefaultAIProviderRegistry } from "../core/ai/builtinDescriptors";
+import { PluginService } from "../core/plugins/pluginService";
+import type { InstalledPlugin, PluginManifest, PluginPermission } from "../core/plugins/contracts";
 import type { AIProviderCapabilityReport } from "../core/ai/contracts";
 import { GatewayAIClient, type GatewayHealth } from "../core/ai/gatewayClient";
 import type { AIProviderRegistry } from "../core/ai/registry";
@@ -21,7 +23,7 @@ import { SettingsService } from "../core/settings/settingsService";
 import { createDefaultStorage } from "../core/storage/createStorage";
 import type { NovaStorageAdapter, StorageBackendInfo } from "../core/storage/storageAdapter";
 
-export type AppView = "dashboard" | "workspace" | "settings";
+export type AppView = "dashboard" | "workspace" | "settings" | "plugins";
 
 export interface AppServices {
   storage: NovaStorageAdapter;
@@ -34,6 +36,7 @@ export interface AppServices {
   gitClient: GitClient;
   verificationClient: VerificationClient;
   generationOrchestrator: GenerationOrchestrator;
+  pluginService: PluginService;
 }
 
 export interface AppContextValue {
@@ -45,6 +48,7 @@ export interface AppContextValue {
   backendInfo: StorageBackendInfo;
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
+  plugins: InstalledPlugin[];
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
   gitClient: GitClient;
@@ -101,6 +105,13 @@ export interface AppContextValue {
   ) => Promise<GenerationRecord>;
   applyGeneration: (recordId: string) => Promise<{ project: Project; record: GenerationRecord }>;
   rollbackGeneration: (recordId: string) => Promise<{ project: Project; record: GenerationRecord }>;
+  refreshPlugins: () => Promise<InstalledPlugin[]>;
+  installPlugin: (
+    manifest: PluginManifest,
+    permissions: readonly PluginPermission[]
+  ) => Promise<InstalledPlugin>;
+  setPluginEnabled: (pluginId: string, enabled: boolean) => Promise<InstalledPlugin>;
+  uninstallPlugin: (pluginId: string) => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
@@ -110,13 +121,15 @@ export function createAppServices(
   gatewayClient?: GatewayAIClient,
   runtimeClient?: RuntimeClient,
   gitClient?: GitClient,
-  verificationClient?: VerificationClient
+  verificationClient?: VerificationClient,
+  pluginService?: PluginService
 ): AppServices {
   const resolvedStorage = storage ?? createDefaultStorage();
   const resolvedGateway = gatewayClient ?? new GatewayAIClient();
   const resolvedRuntime = runtimeClient ?? new RuntimeClient();
   const resolvedGit = gitClient ?? new GitClient();
   const resolvedVerification = verificationClient ?? new VerificationClient();
+  const resolvedPlugins = pluginService ?? new PluginService(resolvedStorage);
   return {
     storage: resolvedStorage,
     projectService: new ProjectService(resolvedStorage),
@@ -131,6 +144,7 @@ export function createAppServices(
       resolvedStorage,
       resolvedGateway
     ),
+    pluginService: resolvedPlugins,
   };
 }
 

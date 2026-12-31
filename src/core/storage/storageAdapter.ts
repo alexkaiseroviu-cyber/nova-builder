@@ -1,6 +1,7 @@
 import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
+import type { InstalledPlugin } from "../plugins/contracts";
 
 export interface StorageBackendInfo {
   id: "indexeddb" | "memory";
@@ -31,6 +32,15 @@ export interface GenerationStorageAdapter {
   deleteGenerationsForProject(projectId: string): Promise<void>;
 }
 
+export interface PluginStorageAdapter {
+  readonly backendInfo: StorageBackendInfo;
+  listPlugins(): Promise<InstalledPlugin[]>;
+  getPlugin(id: string): Promise<InstalledPlugin | null>;
+  savePlugin(plugin: InstalledPlugin): Promise<void>;
+  deletePlugin(id: string): Promise<void>;
+}
+
 export type NovaStorageAdapter = ProjectStorageAdapter &
   SettingsStorageAdapter &
-  GenerationStorageAdapter;
+  GenerationStorageAdapter &
+  PluginStorageAdapter;

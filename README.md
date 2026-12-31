@@ -2,7 +2,8 @@
 
 Self-owned, modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.
 
-> **Current Status:** Phases 0–7 merged into `main`, and **Phase 8 — Visual Editor & Bidirectional Source-Canonical Editing** implemented on `feat/phase8-visual-editor`.
+> **Current Status:** Phases 0–11 are merged into `main`. **Phase 12 — Plugin Platform Foundation** is implemented on `feat/phase12-plugin-platform` and awaiting CI verification.
+- **Phase 12 — Plugin Platform Foundation** (`docs/PHASE-12-PLUGIN-PLATFORM.md`): Installable declarative plugin manifests, explicit permission review, persistent plugin lifecycle, Plugin Studio, and a fixed safe command host. Imported JavaScript is never executed.
 - **Phase 8 — Visual Editor & Bidirectional Source-Canonical Editing** (`docs/PHASE-8-VISUAL-EDITOR.md`): Dev-only JSX/HTML source instrumentation, origin/token-authenticated preview bridge, interactive canvas selection, Visual Component Tree, Visual Properties Inspector with Jump-to-Code, source-canonical text/style/class/responsive/insert/delete edits, grouped undo/redo with conflict detection, and verified zero leakage into production builds or ZIP exports.
 - **Phase 7 — Production Build, Portable Export, Deployment Providers & Production Hardening** (`docs/PHASE-7-PRODUCTION-BUILD-DEPLOY.md`): Isolated child-process production builds (`frontend`, `backend`, `fullstack`), standards-compliant portable ZIP export with manifest verification and secret exclusion, server-side Vercel/Render/Cloudflare/Docker Compose providers, PostgreSQL adapter alongside SQLite, Workspace Build/Export/Deploy UI, bundle code-splitting, and 0 `npm audit` vulnerabilities.
 - **Phase 6 — Full-Stack Generation & Backend Runtime** (`docs/PHASE-6-FULLSTACK-RUNTIME.md`): Isolated Node.js/TypeScript backend runtime, unified `/api/*` preview proxy, real `node:sqlite` database & transactional migrations, `scrypt` authentication scaffolding, explicit `--ignore-scripts` dependency installation, secret-safe environment config, and full-stack AI repair.
@@ -11,6 +12,7 @@ Self-owned, modular AI application builder with pluggable AI providers, local-fi
 
 - **Portable & User-Owned:** Projects and generated source files live in local-first browser storage (IndexedDB) and can be exported at any time as portable JSON bundles.
 - **Pluggable AI via Optional Local Gateway:** Real provider adapters (OpenAI, Anthropic, Google Gemini, Ollama/Local, Generic HTTP) run inside a lightweight Node.js + TypeScript gateway (`gateway/`), keeping API keys out of browser JavaScript and IndexedDB.
+- **Extensible, Permission-Scoped Plugins:** NOVA Plugin Manifest v1 extensions are imported and managed locally through Plugin Studio. The initial host supports bounded file creation, clipboard writes, and HTTPS links without evaluating third-party JavaScript.
 - **Optional Hosting:** Deployment targets are optional connectors registered through `DeploymentConnectorRegistry`. Self-hosted/portable export works today.
 - **Honest Capabilities:** No fabricated AI responses or simulated connection tests; provider availability and gateway online/offline status are reported honestly.
 
@@ -71,6 +73,7 @@ npm run preview       # Preview compiled web bundle
 - [`docs/PHASE-9-GIT-SOURCE-CONTROL.md`](docs/PHASE-9-GIT-SOURCE-CONTROL.md) — Phase 9 real Git source control, security boundaries & repository portability report
 - [`docs/PHASE-10-DEBUGGING-VERIFICATION.md`](docs/PHASE-10-DEBUGGING-VERIFICATION.md) — Phase 10 unified diagnostics, AI root-cause debugging, isolated verification & bounded autonomous debug report
 - [`docs/PHASE-11-SANDBOX-RELEASE-READINESS.md`](docs/PHASE-11-SANDBOX-RELEASE-READINESS.md) — Phase 11 containerized sandbox runtime, deployment lifecycle, accessibility, resilience & release readiness report
+- [`docs/PHASE-12-PLUGIN-PLATFORM.md`](docs/PHASE-12-PLUGIN-PLATFORM.md) — Phase 12 manifest format, Plugin Studio, permission gates, lifecycle, supported commands & security boundaries
 - [`docs/RUNTIME-SANDBOX.md`](docs/RUNTIME-SANDBOX.md) — Containerized sandbox runtime architecture, security posture & host prerequisites
 - [`docs/DEPLOYMENT-LIFECYCLE.md`](docs/DEPLOYMENT-LIFECYCLE.md) — Multi-environment deployment, secret references, promotion, rollback & health checks
 - [`docs/RELEASE-READINESS-REPORT.md`](docs/RELEASE-READINESS-REPORT.md) — Automated release-readiness verification report

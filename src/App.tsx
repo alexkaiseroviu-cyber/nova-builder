@@ -1,5 +1,6 @@
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { DashboardView } from "./components/dashboard/DashboardView";
+import { PluginsView } from "./components/plugins/PluginsView";
 import { TopNav } from "./components/layout/TopNav";
 import { SettingsView } from "./components/settings/SettingsView";
 import { WorkspaceView } from "./components/workspace/WorkspaceView";
@@ -19,6 +20,7 @@ function AppShell() {
         {view === "dashboard" && <DashboardView />}
         {view === "workspace" && <WorkspaceView />}
         {view === "settings" && <SettingsView />}
+        {view === "plugins" && <PluginsView />}
       </div>
     </div>
   );

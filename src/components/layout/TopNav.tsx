@@ -2,6 +2,7 @@ import {
   ChevronRight,
   Database,
   FolderKanban,
+  Puzzle,
   Settings,
   Sparkles,
 } from "lucide-react";
@@ -67,6 +68,20 @@ export function TopNav() {
         >
           <FolderKanban className="h-4 w-4" aria-hidden="true" />
           <span>Projects</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setView("plugins")}
+          aria-current={view === "plugins" ? "page" : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition sm:text-sm ${
+            view === "plugins"
+              ? "bg-slate-800 text-white"
+              : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+          }`}
+        >
+          <Puzzle className="h-4 w-4" aria-hidden="true" />
+          <span>Plugins</span>
         </button>
 
         <button

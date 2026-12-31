@@ -1,14 +1,16 @@
 import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
+import type { InstalledPlugin } from "../plugins/contracts";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
 import { validateAndRepairProjectRecord, validateAndRepairSettingsRecord } from "./resilience";
 
 const DEFAULT_DB_NAME = "nova-builder-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const PROJECTS_STORE = "projects";
 const SETTINGS_STORE = "settings";
 const GENERATIONS_STORE = "generations";
+const PLUGINS_STORE = "plugins";
 const SETTINGS_KEY = "app-settings";
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -41,7 +43,7 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
       id: "indexeddb",
       label: "Browser IndexedDB",
       persistent: true,
-      details: `Local-first IndexedDB database ("${dbName}", schema v${DB_VERSION}). Projects, settings, and generation history persist across reloads.`,
+      details: `Local-first IndexedDB database ("${dbName}", schema v${DB_VERSION}). Projects, settings, generation history, and installed plugins persist across reloads.`,
     };
   }
 
@@ -74,6 +76,9 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
           });
           genStore.createIndex("projectId", "projectId", { unique: false });
           genStore.createIndex("createdAt", "createdAt", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(PLUGINS_STORE)) {
+          db.createObjectStore(PLUGINS_STORE, { keyPath: "id" });
         }
       };
 
@@ -203,6 +208,42 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
     for (const key of keys) {
       genStore.delete(key);
     }
+    await transactionComplete(tx);
+  }
+
+  public async listPlugins(): Promise<InstalledPlugin[]> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGINS_STORE, "readonly");
+    const records = await requestToPromise(
+      tx.objectStore(PLUGINS_STORE).getAll() as IDBRequest<InstalledPlugin[]>
+    );
+    return records.sort((a, b) =>
+      a.manifest.name.localeCompare(b.manifest.name)
+    );
+  }
+
+  public async getPlugin(id: string): Promise<InstalledPlugin | null> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGINS_STORE, "readonly");
+    const result = await requestToPromise(
+      tx.objectStore(PLUGINS_STORE).get(id) as IDBRequest<
+        InstalledPlugin | undefined
+      >
+    );
+    return result ? structuredClone(result) : null;
+  }
+
+  public async savePlugin(plugin: InstalledPlugin): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGINS_STORE, "readwrite");
+    tx.objectStore(PLUGINS_STORE).put(structuredClone(plugin));
+    await transactionComplete(tx);
+  }
+
+  public async deletePlugin(id: string): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGINS_STORE, "readwrite");
+    tx.objectStore(PLUGINS_STORE).delete(id);
     await transactionComplete(tx);
   }
 

@@ -100,3 +100,10 @@ nova-builder/
 - `src/components/plugins/PluginsView.tsx` — Plugin Studio imports and previews manifests, requests explicit permission grants, lists installed extensions, and runs supported commands.
 - **Execution boundary:** Imported packages are declarative JSON manifests, not executable JavaScript. The host supports only project-relative file creation, clipboard text, and HTTPS link opening. There is no arbitrary code execution, shell access, unrestricted filesystem access, network-fetch API, or access to AI gateway secrets.
 - See [`docs/PHASE-12-PLUGIN-PLATFORM.md`](./PHASE-12-PLUGIN-PLATFORM.md) for the manifest contract, supported capabilities, security boundaries, and verification steps.
+
+## Phase 13 Plugin Runtime, SDK & Marketplace
+
+- **Isolated Runtime (`src/core/plugins/runtime/`):** Executes Manifest v2 plugin code inside a dedicated Web Worker (browser) or isolated `node:vm` context (Node/Vitest) communicating exclusively via capability-checked JSON-RPC. Never exposes host secrets, API keys, tokens, DOM, or raw filesystem/network access.
+- **Granular Capabilities (`src/core/plugins/capabilities.ts`):** 15 capabilities across Workspace, Editor, AI, Storage, Network, UI, Events, and System, enforced at runtime with immediate invalidation on permission changes.
+- **Developer SDK (`packages/nova-plugin-sdk/`):** Typed plugin authoring API, semver compatibility utilities, and unit test harness.
+- **Packaging & Marketplace (`src/core/plugins/packaging/`, `src/core/plugins/marketplace/`):** `.nova-plugin` format with SHA-256 integrity, upgrade/rollback backups in IndexedDB v4, local development catalog, and provider-independent HTTPS remote catalog adapter.

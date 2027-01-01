@@ -328,7 +328,11 @@ export class PluginRuntime {
     this.host.terminateAll();
     for (const pluginId of Array.from(this.loadedPlugins.keys())) {
       const state = this.lifecycle.getState(pluginId);
-      if (state !== "unloaded" && state !== "terminated") {
+      if (state === "active") {
+        this.lifecycle.transition(pluginId, "deactivating");
+      }
+      const next = this.lifecycle.getState(pluginId);
+      if (next !== "unloaded" && next !== "terminated") {
         this.lifecycle.transition(pluginId, "unloaded");
       }
     }

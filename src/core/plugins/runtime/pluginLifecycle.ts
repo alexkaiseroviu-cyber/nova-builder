@@ -17,7 +17,7 @@ export interface PluginLifecycleRecord {
 }
 
 const ALLOWED_TRANSITIONS: Record<PluginLifecycleState, readonly PluginLifecycleState[]> = {
-  unloaded: ["initializing", "terminated"],
+  unloaded: ["initializing", "faulted", "terminated"],
   initializing: ["active", "faulted", "terminated", "unloaded"],
   active: ["deactivating", "faulted", "terminated"],
   deactivating: ["unloaded", "faulted", "terminated"],

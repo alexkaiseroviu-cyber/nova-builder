@@ -447,10 +447,10 @@ export function IosSimulatorPreview({
   return (
     <div
       data-testid="ios-simulator-preview"
-      className="flex h-full min-h-0 w-full flex-1 flex-col bg-slate-950"
+      className="flex h-full min-h-0 w-full flex-1 flex-col overflow-y-auto bg-slate-950"
     >
       {/* Simulator configuration & controls bar */}
-      <div className="flex flex-col gap-2 border-b border-slate-800 bg-slate-900/60 px-3 py-2 text-[11px]">
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-slate-800 bg-slate-900/60 px-2.5 py-1.5 text-[11px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
@@ -528,7 +528,7 @@ export function IosSimulatorPreview({
               if (e.key === "Enter") handleApplySimulatorUrl();
             }}
             placeholder={DEFAULT_OMNIEMU_URL}
-            className="min-w-[200px] flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-500"
+            className="min-w-[140px] flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-500"
           />
           <button
             type="button"
@@ -576,7 +576,7 @@ export function IosSimulatorPreview({
                 ? `Active NOVA preview: ${previewUrl}`
                 : "Start Live Preview or enter http://127.0.0.1:... / https://*.vercel.app"
             }
-            className="min-w-[200px] flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-500"
+            className="min-w-[140px] flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-500"
           />
           <button
             type="button"
@@ -652,7 +652,7 @@ export function IosSimulatorPreview({
       )}
 
       {/* Embedded OmniEmu iOS Simulator iframe */}
-      <div className="relative flex min-h-0 flex-1 flex-col bg-slate-950">
+      <div className="relative flex min-h-[580px] flex-1 flex-col bg-slate-950">
         {iframeSrc ? (
           <iframe
             ref={iframeRef}

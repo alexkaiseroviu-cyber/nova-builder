@@ -208,6 +208,7 @@ export function LivePreviewPanel({
       className="flex h-full min-h-0 flex-1 flex-col bg-slate-950"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2">
+        {previewMode === "web" && (
         <div
           data-testid="sandbox-runtime-bar"
           className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5 text-[11px]"
@@ -261,7 +262,8 @@ export function LivePreviewPanel({
             )}
           </div>
         </div>
-        {(compatibility.hasBackend || status.backend || status.database) && (
+        )}
+        {previewMode === "web" && (compatibility.hasBackend || status.backend || status.database) && (
           <div className="flex w-full flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 pb-1.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">
               {compatibility.hasFrontend && (
@@ -405,6 +407,7 @@ export function LivePreviewPanel({
           </button>
         </div>
 
+        {previewMode === "web" && (
         <div
           role="group"
           aria-label="Preview viewport size"
@@ -451,6 +454,7 @@ export function LivePreviewPanel({
             Full
           </button>
         </div>
+        )}
 
         {onOpenVisualEditor && (
           <button
@@ -477,6 +481,7 @@ export function LivePreviewPanel({
         )}
       </div>
 
+      {previewMode === "web" && (
       <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/40 px-3 py-1.5 text-[11px] text-slate-400">
         <span className="truncate font-mono">
           {isRunning && validatedUrl.valid
@@ -489,6 +494,7 @@ export function LivePreviewPanel({
           {status.state === "reloading" ? "Reloading..." : status.state}
         </span>
       </div>
+      )}
 
       {previewMode === "ios-simulator" ? (
         <IosSimulatorPreview

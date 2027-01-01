@@ -1411,7 +1411,7 @@ export function WorkspaceView() {
             />
           </div>
         ) : rightPanelMode === "preview" ? (
-          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[460px] xl:border-t-0 xl:border-l">
+          <div className="flex w-full shrink-0 flex-col border-t border-slate-800 xl:w-[560px] xl:border-t-0 xl:border-l">
             <LivePreviewPanel
               projectId={activeProject.id}
               status={runtimeStatus}

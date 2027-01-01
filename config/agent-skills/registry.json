@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "name": "NOVA Portfolio Engineering Skills Registry",
+  "description": "Curated, auditable Agent Skills catalog and project assignment map. Registry entries describe upstream sources; they do not imply that skills have been installed.",
+  "installManager": {
+    "package": "skills",
+    "command": "npx skills",
+    "minimumNode": "22.20.0",
+    "defaultScope": "project",
+    "lockfile": "skills-lock.json",
+    "neverBypassAudit": true
+  },
+  "sources": [
+    {
+      "id": "obra-superpowers",
+      "repository": "obra/superpowers",
+      "ref": "main",
+      "license": "MIT",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "skills-cli",
+      "install": "npx skills add obra/superpowers",
+      "selectedSkills": [
+        "brainstorming",
+        "writing-plans",
+        "executing-plans",
+        "test-driven-development",
+        "systematic-debugging",
+        "verification-before-completion",
+        "requesting-code-review",
+        "receiving-code-review",
+        "finishing-a-development-branch"
+      ],
+      "notes": "Install only selected workflow skills; do not automatically enable every skill."
+    },
+    {
+      "id": "mattpocock-engineering",
+      "repository": "mattpocock/skills",
+      "ref": "main",
+      "license": "MIT",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "skills-cli",
+      "install": "npx skills add mattpocock/skills",
+      "selectedSkills": [
+        "tdd",
+        "diagnosing-bugs",
+        "code-review",
+        "codebase-design",
+        "implement-spec",
+        "research",
+        "domain-modeling"
+      ],
+      "notes": "Prefer stable engineering skills under skills/engineering; exclude in-progress skills by default."
+    },
+    {
+      "id": "addyosmani-engineering",
+      "repository": "addyosmani/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "skills-cli",
+      "install": "npx skills add addyosmani/agent-skills",
+      "selectedSkills": [
+        "test-driven-development",
+        "debugging-and-error-recovery",
+        "code-review-and-quality",
+        "security-and-hardening",
+        "performance-optimization",
+        "planning-and-task-breakdown",
+        "frontend-ui-engineering",
+        "accessibility-engineering"
+      ],
+      "notes": "Use as broad production engineering baseline."
+    },
+    {
+      "id": "emilkowalski-design",
+      "repository": "emilkowalski/skills",
+      "ref": "main",
+      "license": "MIT",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "skills-cli",
+      "install": "npx skills add emilkowalski/skills",
+      "selectedSkills": [
+        "apple-design",
+        "mobile-native",
+        "gestures",
+        "improve-animations",
+        "animation-vocabulary",
+        "ui-research",
+        "write-swift"
+      ],
+      "notes": "Design and interaction skills; assign per-platform and per-project."
+    },
+    {
+      "id": "anthropic-skill-library",
+      "repository": "anthropics/skills",
+      "ref": "main",
+      "license": null,
+      "licenseStatus": "manual-review-required",
+      "integration": "skills-cli",
+      "install": "npx skills add anthropics/skills",
+      "selectedSkills": [
+        "frontend-design",
+        "webapp-testing",
+        "mcp-builder",
+        "skill-creator"
+      ],
+      "notes": "GitHub repository metadata did not expose a declared license during registry creation. Do not redistribute or auto-install until repository license and individual skill notices are reviewed."
+    },
+    {
+      "id": "trailofbits-security",
+      "repository": "trailofbits/skills",
+      "ref": "main",
+      "license": "CC-BY-SA-4.0",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "plugin-marketplace",
+      "install": "codex plugin marketplace add trailofbits/skills",
+      "selectedSkills": [
+        "c-review",
+        "modern-cpp",
+        "property-based-testing",
+        "static-analysis",
+        "supply-chain-risk-auditor",
+        "testing-handbook-skills"
+      ],
+      "notes": "This is a plugin marketplace, not a plain Skills CLI package. Require explicit marketplace/plugin installation and license acknowledgement."
+    },
+    {
+      "id": "twostraws-swiftui",
+      "repository": "twostraws/SwiftUI-Agent-Skill",
+      "ref": "main",
+      "license": "MIT",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "skills-cli",
+      "install": "npx skills add twostraws/SwiftUI-Agent-Skill",
+      "selectedSkills": [
+        "swiftui-pro"
+      ],
+      "notes": "Apple platform engineering only."
+    },
+    {
+      "id": "chrisbanes-android",
+      "repository": "chrisbanes/skills",
+      "ref": "main",
+      "license": "Apache-2.0",
+      "licenseStatus": "verified-from-github-metadata",
+      "integration": "skills-cli",
+      "install": "npx skills add chrisbanes/skills",
+      "selectedSkills": [
+        "compose-animations",
+        "compose-component-design",
+        "compose-focus-navigation",
+        "compose-performance",
+        "compose-state-and-effects",
+        "compose-ui-testing-patterns",
+        "kotlin-api-design",
+        "kotlin-concurrency-and-flow"
+      ],
+      "notes": "Android-specific. Do not assign to Apple-only projects."
+    }
+  ],
+  "projects": [
+    {
+      "repository": "alexkaiseroviu-cyber/avira-creative-studio",
+      "platforms": [
+        "ios",
+        "apple"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "addyosmani-engineering",
+        "emilkowalski-design",
+        "twostraws-swiftui"
+      ],
+      "excluded": [
+        "chrisbanes-android"
+      ],
+      "reason": "Apple-native creative application."
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/nova-builder",
+      "platforms": [
+        "web",
+        "node",
+        "typescript"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "addyosmani-engineering",
+        "anthropic-skill-library"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/triomesh-ios",
+      "platforms": [
+        "ios",
+        "swift"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "twostraws-swiftui",
+        "trailofbits-security"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/triomesh-android",
+      "platforms": [
+        "android",
+        "kotlin"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "chrisbanes-android",
+        "trailofbits-security"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/triomesh-desktop",
+      "platforms": [
+        "desktop",
+        "web"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "addyosmani-engineering",
+        "emilkowalski-design",
+        "trailofbits-security"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/widget-studio",
+      "platforms": [
+        "ios",
+        "web"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "emilkowalski-design",
+        "twostraws-swiftui"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/omniemu",
+      "platforms": [
+        "web",
+        "systems",
+        "emulation"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "addyosmani-engineering",
+        "trailofbits-security"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/vectrune",
+      "platforms": [
+        "cpp",
+        "ios",
+        "android"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "trailofbits-security",
+        "chrisbanes-android"
+      ]
+    },
+    {
+      "repository": "alexkaiseroviu-cyber/atlas-dbp",
+      "platforms": [
+        "cpp",
+        "ios",
+        "android"
+      ],
+      "skills": [
+        "obra-superpowers",
+        "mattpocock-engineering",
+        "trailofbits-security",
+        "chrisbanes-android"
+      ]
+    }
+  ],
+  "policy": {
+    "defaultInstallMode": "project",
+    "pinUpstreamCommit": true,
+    "requireLicenseReview": true,
+    "requireSkillContentAudit": true,
+    "requireUserApprovalBeforeInstall": true,
+    "neverRunUpstreamScriptsAutomatically": true,
+    "neverGrantCredentialsOrRepositoryPermissionsFromSkillInstall": true,
+    "neverAutoUpdate": true,
+    "requireTestsAfterInstall": true
+  }
+}

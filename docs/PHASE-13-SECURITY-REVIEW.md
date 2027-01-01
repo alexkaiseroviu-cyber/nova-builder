@@ -25,7 +25,7 @@
 ## 2. Known Limitations & Honest Security Posture
 
 1. **No Independent External Penetration Test Yet:** Adversarial unit tests cover the primary attack vectors above, but NOVA BUILDER does not claim complete sandbox invulnerability without independent external security review.
-2. **Browser Web Worker Transport Not Exercised in jsdom:** Vitest runs under `jsdom` where native browser `Worker` is absent, so automated tests execute the `node:vm` isolated transport. The `WebWorkerSandbox` transport is compiled and typechecked for browser builds, and should be additionally verified in a real Chromium/WebKit browser session before commercial distribution.
+2. **Browser Web Worker transport is now tested in Chromium:** `npm run test:browser` runs Playwright against the production preview in headless Chromium. Those tests found two real Worker defects, both fixed: the bootstrap failed to parse because of an unescaped newline, and plugin code could escape parameter shadowing through the `Function` constructor chain. After the fix, the adversarial browser tests confirm host globals, storage, cookies, direct network APIs, dynamic code generation, and `postMessage` are unavailable inside the Worker. WebKit and Firefox have not been tested.
 3. **No Trusted Publisher Public-Key Infrastructure (PKI) Yet:** Cryptographic signature verification (`ECDSA-P256`) is implemented in `packageCrypto.ts`, but no production root keyring is bundled. Consequently, unsigned packages are always labeled `unsigned` and signed packages without a configured trusted key are labeled `unverified-signature`.
 4. **No Public Remote Marketplace Backend:** `RemoteCatalogProvider` is a provider-independent HTTPS client adapter; no public marketplace server is operated by NOVA BUILDER yet.
 
@@ -34,3 +34,19 @@
 ## 3. Release-Blocking Findings
 
 **Unresolved release-blocking security findings:** None.
+
+
+---
+
+## 4. Browser Adversarial Evidence (Chromium)
+
+Playwright + headless Chromium against `vite preview` of the production build: **4 passed, 0 failed**.
+
+- Host origin `window`, `document`, `localStorage`, `sessionStorage`, `indexedDB`, cookies: unreachable from plugin code.
+- AI provider keys / auth tokens: not reachable; ungranted AI bridge calls are denied.
+- `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`: disabled on the worker global; bridge network calls without `network.https.fetch` are denied.
+- `eval`, `Function`, and constructor-chain escapes: throw "disabled inside the NOVA plugin sandbox".
+- Spoofed host messages: plugin code cannot call `postMessage`; ungranted storage RPC through the bridge is denied.
+- Infinite loop: terminated by the 5000 ms timeout. Cancellation: "Execution was cancelled." Revocation: next command is denied.
+
+Residual limitations: dynamic `import()` is not separately disabled (a worker can only import script modules, and the locked-down globals still apply to imported code); only Chromium was tested; no independent external penetration test has been performed.

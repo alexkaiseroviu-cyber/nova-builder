@@ -46,6 +46,8 @@ export function PluginMarketplaceTab() {
     plugins,
     marketplaceService,
     refreshPlugins,
+    pluginRuntime,
+    activeProject,
   } = useApp();
 
   const [filter, setFilter] = useState<MarketplaceFilter>("all");
@@ -117,12 +119,25 @@ export function PluginMarketplaceTab() {
     setNotice(null);
     try {
       const existing = installedById.get(listing.id);
+      let installed;
       if (existing) {
-        await marketplaceService.upgradeFromCatalog(listing, listing.permissions);
+        installed = await marketplaceService.upgradeFromCatalog(listing, listing.permissions);
         setNotice(`Upgraded ${listing.name} to v${listing.latestVersion}.`);
       } else {
-        await marketplaceService.installFromCatalog(listing, listing.permissions);
+        installed = await marketplaceService.installFromCatalog(listing, listing.permissions);
         setNotice(`Installed ${listing.name} v${listing.latestVersion}.`);
+      }
+      if (installed.enabled && installed.runtimeEntryCode) {
+        try {
+          await pluginRuntime.deactivatePlugin(installed.id);
+          await pluginRuntime.activatePlugin(installed, activeProject?.id);
+        } catch (activationError: unknown) {
+          setError(
+            `${installed.manifest.name} was installed, but its isolated runtime failed to start: ${
+              activationError instanceof Error ? activationError.message : String(activationError)
+            }`
+          );
+        }
       }
       await refreshPlugins();
       await loadCatalog();

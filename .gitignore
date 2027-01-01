@@ -159,3 +159,7 @@ vite.config.ts.timestamp-*
 # Compiled local AI gateway
 dist-gateway/
 .nova-git-repos/
+
+# Playwright
+playwright-artifacts/
+test-results/

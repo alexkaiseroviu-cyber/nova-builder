@@ -192,7 +192,7 @@ self.onmessage = async (ev) => {
         "nova",
         "exports",
         "module",
-        '"use strict";\n' + msg.code
+        '"use strict";\\n' + msg.code
       );
       lockDownWorkerGlobal();
       const nova = createNovaBridge(msg.pluginId, msg.sdkVersion);

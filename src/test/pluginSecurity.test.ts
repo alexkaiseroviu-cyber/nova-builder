@@ -3,6 +3,8 @@ import { MemoryStorageAdapter } from "../core/storage/memoryAdapter";
 import { PluginService } from "../core/plugins/pluginService";
 import { PluginRuntime } from "../core/plugins/runtime/pluginRuntime";
 import { NOVA_PLUGIN_MANIFEST_V2 } from "../core/plugins/contracts";
+import type { PluginManifest } from "../core/plugins/contracts";
+import { validateAllowlistedHttpsUrl } from "../core/plugins/capabilities";
 
 function makePluginManifest(
   id: string,
@@ -287,6 +289,30 @@ describe("Phase 13 Security — adversarial sandbox, isolation & redaction tests
     const crossRes = await runtime.executeCommand(metaPlugin.id, "attack");
     expect(crossRes.result).toBeNull();
     await runtime.shutdown();
+  });
+
+  it("matches allowed network path prefixes only at a path boundary", () => {
+    const plugin: PluginManifest = {
+      manifestVersion: NOVA_PLUGIN_MANIFEST_V2,
+      id: "org.nova.pathboundary",
+      name: "Plugin org.nova.pathboundary",
+      version: "1.0.0",
+      description: "Security path boundary fixture.",
+      author: "Security Audit",
+      permissions: ["network.https.fetch"],
+      commands: [],
+      networkAllowlist: ["https://api.example.com/v1"],
+    };
+
+    expect(
+      validateAllowlistedHttpsUrl(plugin, "https://api.example.com/v1/items").allowed
+    ).toBe(true);
+    expect(
+      validateAllowlistedHttpsUrl(plugin, "https://api.example.com/v10/items").allowed
+    ).toBe(false);
+    expect(
+      validateAllowlistedHttpsUrl(plugin, "https://api.example.com/v1-admin").allowed
+    ).toBe(false);
   });
 
   it("enforces HTTPS allowlist, blocks SSRF private IPs, strips auth headers, and redacts secrets in logs", async () => {

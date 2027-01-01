@@ -1,7 +1,7 @@
 import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
-import type { InstalledPlugin } from "../plugins/contracts";
+import type { InstalledPlugin, PluginVersionBackup } from "../plugins/contracts";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
 
 export class MemoryStorageAdapter implements NovaStorageAdapter {
@@ -9,6 +9,8 @@ export class MemoryStorageAdapter implements NovaStorageAdapter {
   private readonly generations = new Map<string, GenerationRecord>();
   private settings: AppSettings | null = null;
   private readonly plugins = new Map<string, InstalledPlugin>();
+  private readonly pluginStorage = new Map<string, Map<string, string>>();
+  private readonly pluginBackups = new Map<string, PluginVersionBackup[]>();
 
   public readonly backendInfo: StorageBackendInfo = {
     id: "memory",
@@ -79,6 +81,59 @@ export class MemoryStorageAdapter implements NovaStorageAdapter {
 
   public async deletePlugin(id: string): Promise<void> {
     this.plugins.delete(id);
+  }
+
+  public async getPluginStorageValue(
+    pluginId: string,
+    key: string
+  ): Promise<string | null> {
+    return this.pluginStorage.get(pluginId)?.get(key) ?? null;
+  }
+
+  public async setPluginStorageValue(
+    pluginId: string,
+    key: string,
+    value: string
+  ): Promise<void> {
+    let bucket = this.pluginStorage.get(pluginId);
+    if (!bucket) {
+      bucket = new Map<string, string>();
+      this.pluginStorage.set(pluginId, bucket);
+    }
+    bucket.set(key, value);
+  }
+
+  public async deletePluginStorageValue(
+    pluginId: string,
+    key: string
+  ): Promise<void> {
+    this.pluginStorage.get(pluginId)?.delete(key);
+  }
+
+  public async listPluginStorageKeys(pluginId: string): Promise<string[]> {
+    const bucket = this.pluginStorage.get(pluginId);
+    return bucket ? Array.from(bucket.keys()).sort() : [];
+  }
+
+  public async clearPluginStorage(pluginId: string): Promise<void> {
+    this.pluginStorage.delete(pluginId);
+  }
+
+  public async savePluginBackup(backup: PluginVersionBackup): Promise<void> {
+    const list = this.pluginBackups.get(backup.pluginId) ?? [];
+    list.push(structuredClone(backup));
+    this.pluginBackups.set(backup.pluginId, list);
+  }
+
+  public async listPluginBackups(pluginId: string): Promise<PluginVersionBackup[]> {
+    const list = this.pluginBackups.get(pluginId) ?? [];
+    return list
+      .map((b) => structuredClone(b))
+      .sort((a, b) => b.backedUpAt.localeCompare(a.backedUpAt));
+  }
+
+  public async deletePluginBackups(pluginId: string): Promise<void> {
+    this.pluginBackups.delete(pluginId);
   }
 
   public async deleteGenerationsForProject(projectId: string): Promise<void> {

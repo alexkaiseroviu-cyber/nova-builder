@@ -1,16 +1,18 @@
 import type { GenerationRecord } from "../generation/models";
 import type { Project } from "../projects/models";
 import type { AppSettings } from "../settings/models";
-import type { InstalledPlugin } from "../plugins/contracts";
+import type { InstalledPlugin, PluginStorageEntry, PluginVersionBackup } from "../plugins/contracts";
 import type { NovaStorageAdapter, StorageBackendInfo } from "./storageAdapter";
 import { validateAndRepairProjectRecord, validateAndRepairSettingsRecord } from "./resilience";
 
 const DEFAULT_DB_NAME = "nova-builder-db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const PROJECTS_STORE = "projects";
 const SETTINGS_STORE = "settings";
 const GENERATIONS_STORE = "generations";
 const PLUGINS_STORE = "plugins";
+const PLUGIN_STORAGE_STORE = "pluginStorage";
+const PLUGIN_BACKUPS_STORE = "pluginBackups";
 const SETTINGS_KEY = "app-settings";
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
@@ -79,6 +81,14 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
         }
         if (!db.objectStoreNames.contains(PLUGINS_STORE)) {
           db.createObjectStore(PLUGINS_STORE, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(PLUGIN_STORAGE_STORE)) {
+          const psStore = db.createObjectStore(PLUGIN_STORAGE_STORE, { keyPath: "key" });
+          psStore.createIndex("pluginId", "pluginId", { unique: false });
+        }
+        if (!db.objectStoreNames.contains(PLUGIN_BACKUPS_STORE)) {
+          const pbStore = db.createObjectStore(PLUGIN_BACKUPS_STORE, { keyPath: "id" });
+          pbStore.createIndex("pluginId", "pluginId", { unique: false });
         }
       };
 
@@ -244,6 +254,106 @@ export class IndexedDBStorageAdapter implements NovaStorageAdapter {
     const db = await this.openDatabase();
     const tx = db.transaction(PLUGINS_STORE, "readwrite");
     tx.objectStore(PLUGINS_STORE).delete(id);
+    await transactionComplete(tx);
+  }
+
+  public async getPluginStorageValue(
+    pluginId: string,
+    storageKey: string
+  ): Promise<string | null> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_STORAGE_STORE, "readonly");
+    const compositeKey = `${pluginId}::${storageKey}`;
+    const result = await requestToPromise(
+      tx.objectStore(PLUGIN_STORAGE_STORE).get(compositeKey) as IDBRequest<
+        PluginStorageEntry | undefined
+      >
+    );
+    return result ? result.value : null;
+  }
+
+  public async setPluginStorageValue(
+    pluginId: string,
+    storageKey: string,
+    value: string
+  ): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_STORAGE_STORE, "readwrite");
+    const entry: PluginStorageEntry = {
+      key: `${pluginId}::${storageKey}`,
+      pluginId,
+      storageKey,
+      value,
+      updatedAt: new Date().toISOString(),
+    };
+    tx.objectStore(PLUGIN_STORAGE_STORE).put(entry);
+    await transactionComplete(tx);
+  }
+
+  public async deletePluginStorageValue(
+    pluginId: string,
+    storageKey: string
+  ): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_STORAGE_STORE, "readwrite");
+    tx.objectStore(PLUGIN_STORAGE_STORE).delete(`${pluginId}::${storageKey}`);
+    await transactionComplete(tx);
+  }
+
+  public async listPluginStorageKeys(pluginId: string): Promise<string[]> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_STORAGE_STORE, "readonly");
+    const idx = tx.objectStore(PLUGIN_STORAGE_STORE).index("pluginId");
+    const entries = await requestToPromise(
+      idx.getAll(IDBKeyRange.only(pluginId)) as IDBRequest<PluginStorageEntry[]>
+    );
+    return entries.map((e) => e.storageKey).sort();
+  }
+
+  public async clearPluginStorage(pluginId: string): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_STORAGE_STORE, "readwrite");
+    const store = tx.objectStore(PLUGIN_STORAGE_STORE);
+    const idx = store.index("pluginId");
+    const keys = await requestToPromise(
+      idx.getAllKeys(IDBKeyRange.only(pluginId)) as IDBRequest<IDBValidKey[]>
+    );
+    for (const key of keys) {
+      store.delete(key);
+    }
+    await transactionComplete(tx);
+  }
+
+  public async savePluginBackup(backup: PluginVersionBackup): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_BACKUPS_STORE, "readwrite");
+    tx.objectStore(PLUGIN_BACKUPS_STORE).put(structuredClone(backup));
+    await transactionComplete(tx);
+  }
+
+  public async listPluginBackups(pluginId: string): Promise<PluginVersionBackup[]> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_BACKUPS_STORE, "readonly");
+    const idx = tx.objectStore(PLUGIN_BACKUPS_STORE).index("pluginId");
+    const records = await requestToPromise(
+      idx.getAll(IDBKeyRange.only(pluginId)) as IDBRequest<PluginVersionBackup[]>
+    );
+    return records
+      .map((r) => structuredClone(r))
+      .sort((a, b) => b.backedUpAt.localeCompare(a.backedUpAt));
+  }
+
+  public async deletePluginBackups(pluginId: string): Promise<void> {
+    const db = await this.openDatabase();
+    const tx = db.transaction(PLUGIN_BACKUPS_STORE, "readwrite");
+    const store = tx.objectStore(PLUGIN_BACKUPS_STORE);
+    const idx = store.index("pluginId");
+    const keys = await requestToPromise(
+      idx.getAllKeys(IDBKeyRange.only(pluginId)) as IDBRequest<IDBValidKey[]>
+    );
+    for (const key of keys) {
+      store.delete(key);
+    }
     await transactionComplete(tx);
   }
 

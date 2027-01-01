@@ -240,7 +240,13 @@ export function IosSimulatorPreview({
       setConnectionState("connected");
 
       const matching =
-        list.find((d) => d.profile?.presetId === selectedPreset) ?? list[0] ?? null;
+        list.find(
+          (d) => d.id === client.getActiveDeviceId() && d.profile?.presetId === selectedPreset
+        ) ??
+        list.find((d) => d.profile?.presetId === selectedPreset) ??
+        list.find((d) => d.id === client.getActiveDeviceId()) ??
+        list[0] ??
+        null;
 
       if (!matching) {
         setSelectedDeviceId(null);
@@ -549,7 +555,8 @@ export function IosSimulatorPreview({
           </button>
           {simUrlValidation.valid && simUrlValidation.normalizedUrl && (
             <a
-              href={simUrlValidation.normalizedUrl}
+              href={iframeSrc ?? simUrlValidation.normalizedUrl}
+              aria-label="Open OmniEmu in a new tab"
               target="_blank"
               rel="noopener noreferrer"
               title="Open OmniEmu in a new tab"
@@ -601,7 +608,7 @@ export function IosSimulatorPreview({
 
         {/* Status line */}
         {(statusMessage || mountedUrl) && (
-          <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-slate-400">
             <span className="truncate">{statusMessage ?? `Mounted: ${mountedUrl}`}</span>
             <span className="shrink-0 font-mono text-slate-500">
               protocol: omniemu-iossim-v1 · {orientation}
@@ -630,14 +637,14 @@ export function IosSimulatorPreview({
         <div
           role="alert"
           data-testid="iossim-error-banner"
-          className="flex items-start gap-2 border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+          className="flex shrink-0 items-start gap-2 break-words border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{errorBanner.title}</p>
             <p className="mt-0.5 text-[11px] text-rose-200/90">{errorBanner.message}</p>
             {errorBanner.details && (
-              <p className="mt-0.5 text-[10px] text-rose-300/80">{errorBanner.details}</p>
+              <p className="mt-0.5 text-[11px] text-rose-200">{errorBanner.details}</p>
             )}
           </div>
           <button
@@ -651,31 +658,11 @@ export function IosSimulatorPreview({
         </div>
       )}
 
-      {/* Embedded OmniEmu iOS Simulator iframe */}
-      <div className="relative flex min-h-[580px] flex-1 flex-col bg-slate-950">
-        {iframeSrc ? (
-          <iframe
-            ref={iframeRef}
-            key={iframeSrc}
-            data-testid="omniemu-simulator-iframe"
-            title="OmniEmu iOS Simulator Device Preview"
-            src={iframeSrc}
-            onLoad={() => void connectToSimulator()}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
-            className="h-full w-full flex-1 border-0 bg-slate-950"
-          />
-        ) : (
-          <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-slate-400">
-            Enter a valid OmniEmu URL above to load the iOS Simulator preview.
-          </div>
-        )}
-      </div>
-
       {/* Captured screenshots strip */}
       {screenshots.length > 0 && (
         <div
           data-testid="iossim-screenshots-strip"
-          className="flex items-center gap-2 overflow-x-auto border-t border-slate-800 bg-slate-900/80 px-3 py-2"
+          className="flex shrink-0 flex-wrap items-center gap-2 overflow-x-auto border-b border-slate-800 bg-slate-900/80 px-3 py-2"
         >
           <span className="shrink-0 text-[10px] font-medium text-slate-400">
             Captures ({screenshots.length}):
@@ -701,8 +688,34 @@ export function IosSimulatorPreview({
               </a>
             </div>
           ))}
+          {mountedUrl && (
+            <p className="w-full text-[10px] text-amber-200">
+              OmniEmu screenshots capture the simulator canvas only; app content may be missing.
+            </p>
+          )}
         </div>
       )}
+
+      {/* Embedded OmniEmu iOS Simulator iframe */}
+      <div className="relative flex min-h-[580px] flex-1 flex-col bg-slate-950">
+        {iframeSrc ? (
+          <iframe
+            ref={iframeRef}
+            key={iframeSrc}
+            data-testid="omniemu-simulator-iframe"
+            title="OmniEmu iOS Simulator Device Preview"
+            src={iframeSrc}
+            onLoad={() => void connectToSimulator()}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
+            className="h-full w-full flex-1 border-0 bg-slate-950"
+          />
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-slate-400">
+            Enter a valid OmniEmu URL above to load the iOS Simulator preview.
+          </div>
+        )}
+      </div>
+
     </div>
   );
 }

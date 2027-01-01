@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.describe("Device Preview (iOS Simulator) browser integration", () => {
   test("embeds simulator frame, handles omniemu-iossim-v1 round-trip, and rejects non-allowlisted URLs", async ({ page }) => {
-    // Serve a lightweight same-origin test simulator harness via page.route so CI doesn't depend on external network
+    // Independent mocked simulator fixture for CI; it does not run or forward commands to OmniEmu.
     await page.route("http://127.0.0.1:19876/**", async (route) => {
       await route.fulfill({
         status: 200,
@@ -20,11 +20,11 @@ test.describe("Device Preview (iOS Simulator) browser integration", () => {
       if (!msg || typeof msg !== "object" || !msg.id) return;
       if (msg.command === "device.list") {
         event.source.postMessage({
-          protocol: "omniemu-iossim-v1",
+          protocol: "omniemu-iossim-v1", protocolVersion: 1,
           id: msg.id,
           ok: true,
           status: "ok",
-          data: [{
+          activeDeviceId: "ios-test-1", data: [{
             id: "ios-test-1",
             name: "iPhone 15 Pro",
             profile: { presetId: "iphone-15-pro", modelName: "iPhone 15 Pro", logicalWidthPt: 393, logicalHeightPt: 852, scaleFactor: 3 },
@@ -35,7 +35,7 @@ test.describe("Device Preview (iOS Simulator) browser integration", () => {
       } else if (msg.command === "app.mountPreviewUrl") {
         document.getElementById("mounted-url").textContent = "MOUNTED:" + msg.url;
         event.source.postMessage({
-          protocol: "omniemu-iossim-v1",
+          protocol: "omniemu-iossim-v1", protocolVersion: 1,
           id: msg.id,
           ok: true,
           status: "ok",
@@ -44,7 +44,7 @@ test.describe("Device Preview (iOS Simulator) browser integration", () => {
       } else if (msg.command === "device.setOrientation") {
         orientation = msg.orientation;
         event.source.postMessage({
-          protocol: "omniemu-iossim-v1",
+          protocol: "omniemu-iossim-v1", protocolVersion: 1,
           id: msg.id,
           ok: true,
           status: "ok",
@@ -52,7 +52,7 @@ test.describe("Device Preview (iOS Simulator) browser integration", () => {
         }, event.origin);
       } else if (msg.command === "display.screenshot") {
         event.source.postMessage({
-          protocol: "omniemu-iossim-v1",
+          protocol: "omniemu-iossim-v1", protocolVersion: 1,
           id: msg.id,
           ok: true,
           status: "ok",

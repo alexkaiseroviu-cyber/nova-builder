@@ -144,6 +144,7 @@ export interface IosConsoleLogEntry {
 
 export type IosSimulatorApiCommand =
   | { command: "device.list" }
+  | { command: "handshake" }
   | { command: "device.getState"; deviceId: string }
   | { command: "device.lifecycle"; deviceId: string; action: IosLifecycleAction; immediate?: boolean }
   | { command: "device.setOrientation"; deviceId: string; orientation: IosOrientation }
@@ -165,8 +166,17 @@ export type IosSimulatorRequestEnvelope = IosSimulatorApiCommand & {
   id: string;
 };
 
+export interface IosSimulatorHandshake {
+  protocol: typeof IOSSIM_API_PROTOCOL;
+  protocolVersion: 1;
+  activeDeviceId: string | null;
+  deviceIds: string[];
+}
+
 export interface IosSimulatorApiResponse<T = unknown> {
   protocol: string;
+  protocolVersion?: number;
+  activeDeviceId?: string | null;
   id?: string;
   ok: boolean;
   simulationMode?: string;

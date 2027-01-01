@@ -37,9 +37,14 @@ NOVA BUILDER Workspace (LivePreviewPanel)
 ## 3. External Integration API Contract (`omniemu-iossim-v1`)
 
 ### Transport & Security
-- **Transport:** `window.postMessage` JSON-RPC envelope (`{ protocol: "omniemu-iossim-v1", id, command, ... }`).
+- **Embed URL:** `<origin>/?machine=iossim&preset=<profileId>`. OmniEmu focuses an existing device with that profile or creates one.
+- **Transport:** `window.postMessage` flat envelope (`{ protocol: "omniemu-iossim-v1", id, command, ... }`).
 - **Origin Isolation:** NOVA's `IosSimulatorClient` only accepts responses whose `event.origin` exactly matches the configured OmniEmu origin.
-- **Protocol Version Validation:** Responses with any protocol other than `omniemu-iossim-v1` are rejected with `protocol_mismatch`.
+- **Protocol Version Validation:** Responses use `protocol: "omniemu-iossim-v1"` and `protocolVersion: 1`. A different protocol or protocol version is rejected with `protocol_mismatch`.
+- **Handshake & Active Device:** `device.list` is the handshake. Its response contains the device array in `data` and a top-level `activeDeviceId`, which NOVA uses to prefer the device OmniEmu focused. OmniEmu queues messages received before React mounts. An optional `handshake` command returns `{ protocol, protocolVersion: 1, activeDeviceId, deviceIds }`.
+- **Embedding Origins:** OmniEmu accepts parent pages on localhost, 127.0.0.1 and `[::1]` (any port), `https://*.vercel.app`, and origins configured in OmniEmu's `VITE_IOSSIM_EMBED_ORIGINS`. Its CSP `frame-ancestors` permits localhost, 127.0.0.1 and `*.vercel.app` by default.
+- **Message Limits:** Request `id` values are strings of 1–128 characters. Messages must be JSON-compatible and no larger than 512 KiB.
+- **Screenshot Limitation:** `display.screenshot` captures OmniEmu's display canvas. App previews rendered in HTML iframes above that canvas may not appear in the downloaded PNG, even though they are visible in the live simulator.
 - **Preview URL Allowlist:** Mirrors OmniEmu's `isAllowedPreviewUrl` (`localhost`, `127.0.0.1`, `[::1]`, `https://*.vercel.app`, `https://*.omniemu.app`, or explicit `allowedOrigins`).
 
 ### Commands Used by NOVA BUILDER
@@ -57,4 +62,6 @@ NOVA BUILDER Workspace (LivePreviewPanel)
 
 ## 4. OmniEmu Host Requirement
 
-As of OmniEmu `feat/ios-simulator-phase-7-advanced-sim`, `IosSimulatorExternalApi` is exposed on `window.__OMNIEMU_IOSSIM_API__`, but `src/components/omni/app.tsx` does not yet register a `window.addEventListener("message", ...)` handler for `omniemu-iossim-v1` or honor `?machine=iossim&preset=...` on initial load. When connecting to an OmniEmu build without that listener, NOVA honestly reports **Unreachable** after the handshake timeout.
+Device Preview requires **OmniEmu v1.0.0** ([OmniEmu PR #9](https://github.com/alexkaiseroviu-cyber/omniemu/pull/9)) or later, which includes the embedded `omniemu-iossim-v1` `postMessage` bridge. The full contract is in OmniEmu's `docs/ios-sim/API-PROTOCOL-v1.md`.
+
+It will **not** work with the default host, **https://omniemu.vercel.app**, until the OmniEmu iOS Simulator PR stack through PR #9 is merged and deployed. Until then, load a local build or preview deployment of OmniEmu v1.0.0, or set `VITE_OMNIEMU_URL` to that deployment. If the configured host does not respond, NOVA reports **Unreachable** and explains this requirement.

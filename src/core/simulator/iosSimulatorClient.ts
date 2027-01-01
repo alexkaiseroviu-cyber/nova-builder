@@ -10,6 +10,7 @@ import {
   IosSimulatorError,
   type IosConsoleLogEntry,
   type IosDeviceSummary,
+  type IosSimulatorHandshake,
   type IosLifecycleAction,
   type IosMountedAppRecord,
   type IosOrientation,
@@ -39,6 +40,10 @@ interface PendingRequest {
   command: string;
 }
 
+export const OMNIEMU_MAX_MESSAGE_BYTES = 512 * 1024;
+export const OMNIEMU_REQUIREMENT_MESSAGE =
+  "Device Preview requires OmniEmu v1.0.0 (OmniEmu PR #9) or later. omniemu.vercel.app will not support it until the OmniEmu iOS Simulator changes are merged and deployed. Until then, load a compatible local build or preview deployment of OmniEmu. Also check that the configured host is running and allows this NOVA BUILDER origin to embed it.";
+
 export class IosSimulatorClient {
   private readonly getTargetWindow: () => Window | null;
   private readonly targetOrigin: string;
@@ -48,6 +53,7 @@ export class IosSimulatorClient {
   private readonly pending = new Map<string, PendingRequest>();
   private disposed = false;
   private seq = 0;
+  private activeDeviceId: string | null = null;
 
   constructor(options: IosSimulatorClientOptions) {
     this.getTargetWindow = options.getTargetWindow;
@@ -118,8 +124,16 @@ export class IosSimulatorClient {
     this.pending.delete(requestId);
 
     // Strict protocol version check
-    if (msg.protocol !== IOSSIM_API_PROTOCOL) {
-      const received = typeof msg.protocol === "string" ? msg.protocol : "missing";
+    if (
+      msg.protocol !== IOSSIM_API_PROTOCOL ||
+      (msg.protocolVersion !== undefined && msg.protocolVersion !== 1)
+    ) {
+      const received =
+        typeof msg.protocol !== "string"
+          ? "missing"
+          : msg.protocol === IOSSIM_API_PROTOCOL
+            ? msg.protocol + " (protocolVersion " + String(msg.protocolVersion) + ")"
+            : msg.protocol;
       entry.reject(
         new IosSimulatorError(
           "protocol_mismatch",
@@ -132,6 +146,13 @@ export class IosSimulatorClient {
 
     const response: IosSimulatorApiResponse = {
       protocol: msg.protocol,
+      protocolVersion: typeof msg.protocolVersion === "number" ? msg.protocolVersion : undefined,
+      activeDeviceId:
+        typeof msg.activeDeviceId === "string"
+          ? msg.activeDeviceId
+          : msg.activeDeviceId === null
+            ? null
+            : undefined,
       id: requestId,
       ok: Boolean(msg.ok),
       simulationMode: typeof msg.simulationMode === "string" ? msg.simulationMode : undefined,
@@ -149,6 +170,11 @@ export class IosSimulatorClient {
   };
 
   async send<T = unknown>(command: IosSimulatorApiCommand): Promise<T> {
+    const response = await this.request(command);
+    return response.data as T;
+  }
+
+  private async request(command: IosSimulatorApiCommand): Promise<IosSimulatorApiResponse> {
     if (this.disposed) {
       throw new IosSimulatorError("disposed", "Simulator client has been disposed.");
     }
@@ -168,6 +194,19 @@ export class IosSimulatorClient {
       ...command,
     };
 
+    let size: number;
+    try {
+      size = new TextEncoder().encode(JSON.stringify(envelope)).byteLength;
+    } catch {
+      throw new IosSimulatorError("command_failed", "Simulator request must be JSON-compatible.");
+    }
+    if (size > OMNIEMU_MAX_MESSAGE_BYTES) {
+      throw new IosSimulatorError(
+        "command_failed",
+        "Simulator request exceeds OmniEmu's maximum message size of 512 KiB."
+      );
+    }
+
     const response = await new Promise<IosSimulatorApiResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
@@ -175,7 +214,7 @@ export class IosSimulatorClient {
           new IosSimulatorError(
             "unreachable",
             `OmniEmu at ${this.targetOrigin} did not respond to "${command.command}" within ${this.requestTimeoutMs}ms.`,
-            "Verify that OmniEmu is running, reachable, and exposes the omniemu-iossim-v1 postMessage bridge."
+            OMNIEMU_REQUIREMENT_MESSAGE
           )
         );
       }, this.requestTimeoutMs);
@@ -218,7 +257,7 @@ export class IosSimulatorClient {
       );
     }
 
-    return response.data as T;
+    return response;
   }
 
   /** Handshakes with OmniEmu over omniemu-iossim-v1 and lists available virtual iOS devices. */
@@ -228,8 +267,17 @@ export class IosSimulatorClient {
   }
 
   async listDevices(): Promise<IosDeviceSummary[]> {
-    const data = await this.send<IosDeviceSummary[]>({ command: "device.list" });
-    return Array.isArray(data) ? data : [];
+    const response = await this.request({ command: "device.list" });
+    this.activeDeviceId = response.activeDeviceId ?? null;
+    return Array.isArray(response.data) ? (response.data as IosDeviceSummary[]) : [];
+  }
+
+  getActiveDeviceId(): string | null {
+    return this.activeDeviceId;
+  }
+
+  async handshake(): Promise<IosSimulatorHandshake> {
+    return this.send<IosSimulatorHandshake>({ command: "handshake" });
   }
 
   async getDeviceState(deviceId: string): Promise<IosDeviceSummary> {

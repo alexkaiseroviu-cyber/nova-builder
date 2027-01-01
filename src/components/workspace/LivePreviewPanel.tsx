@@ -366,7 +366,7 @@ export function LivePreviewPanel({
             Restart
           </button>
 
-          {isRunning && iframeSrc && (
+          {isRunning && iframeSrc && previewMode === "web" && (
             <button
               type="button"
               onClick={() => setReloadNonce((n) => n + 1)}

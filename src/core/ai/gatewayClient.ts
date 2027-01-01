@@ -19,7 +19,7 @@ export class GatewayAIClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(baseUrl: string = "", fetchImpl: typeof fetch = fetch) {
+  constructor(baseUrl: string = "", fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args)) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.fetchImpl = fetchImpl;
   }

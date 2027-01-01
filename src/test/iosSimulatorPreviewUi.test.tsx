@@ -201,6 +201,10 @@ describe("IosSimulatorPreview UI & LivePreviewPanel integration", () => {
       expect(screen.getByTestId("iossim-connection-status")).toHaveTextContent("Unreachable");
     });
     expect(screen.getByTestId("iossim-error-banner")).toHaveTextContent("OmniEmu Unreachable");
+    expect(screen.getByTestId("iossim-error-banner")).toHaveTextContent("OmniEmu v1.0.0 (OmniEmu PR #9)");
+    expect(screen.getByTestId("iossim-error-banner")).toHaveTextContent("omniemu.vercel.app");
+    expect(screen.getByTestId("iossim-error-banner")).toHaveTextContent("OmniEmu v1.0.0 (OmniEmu PR #9)");
+    expect(screen.getByTestId("iossim-error-banner")).toHaveTextContent("omniemu.vercel.app");
   });
 
   it("shows Protocol Mismatch when OmniEmu responds with an incompatible protocol", async () => {

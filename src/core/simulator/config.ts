@@ -136,11 +136,19 @@ export function validateSimulatorPreviewUrl(
     };
   }
 
+  if (parsed.username || parsed.password) {
+    return {
+      allowed: false,
+      error: "Blocked preview URL containing embedded credentials.",
+    };
+  }
+
   const host = parsed.hostname.toLowerCase();
   const isLocal = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
   const isVercelOrOmni =
     parsed.protocol === "https:" &&
-    (host.endsWith(".vercel.app") || host.endsWith(".omniemu.app"));
+    ((host.endsWith(".vercel.app") && host.length > ".vercel.app".length) ||
+      (host.endsWith(".omniemu.app") && host.length > ".omniemu.app".length));
   const isExplicit = extraAllowedOrigins.some(
     (origin) => origin.trim().toLowerCase() === parsed.origin.toLowerCase()
   );
@@ -168,9 +176,7 @@ export function buildOmniEmuEmbedUrl(
   options?: { presetId?: string; nonce?: number }
 ): string {
   const parsed = new URL(baseUrl);
-  if (!parsed.searchParams.has("machine")) {
-    parsed.searchParams.set("machine", "iossim");
-  }
+  parsed.searchParams.set("machine", "iossim");
   if (options?.presetId) {
     parsed.searchParams.set("preset", options.presetId);
   }

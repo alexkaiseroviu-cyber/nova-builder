@@ -23,6 +23,8 @@ import {
 } from "../../core/plugins/manifestValidator";
 import { useApp } from "../../state/appServices";
 import { ErrorBanner } from "../common/ErrorBanner";
+import { PluginMarketplaceTab } from "./PluginMarketplaceTab";
+import { PluginDeveloperStudioTab } from "./PluginDeveloperStudioTab";
 
 const MAX_IMPORT_BYTES = 256 * 1024;
 
@@ -37,6 +39,8 @@ export function PluginsView() {
     installPlugin,
     setPluginEnabled,
     uninstallPlugin,
+    updatePluginPermissions,
+    pluginRuntime,
     createFile,
   } = useApp();
   const [source, setSource] = useState("");
@@ -45,6 +49,8 @@ export function PluginsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [activeTab, setActiveTab] = useState<"installed" | "marketplace" | "developer">("installed");
+  const [commandResults, setCommandResults] = useState<Record<string, string>>({});
 
   const handleFileImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -114,7 +120,12 @@ export function PluginsView() {
     setWorking(true);
     setError(null);
     try {
-      await setPluginEnabled(plugin.id, !plugin.enabled);
+      const updated = await setPluginEnabled(plugin.id, !plugin.enabled);
+      if (!updated.enabled) {
+        await pluginRuntime.deactivatePlugin(plugin.id);
+      } else if (updated.runtimeEntryCode) {
+        await pluginRuntime.activatePlugin(updated, activeProject?.id);
+      }
       setNotice(`${plugin.manifest.name} ${plugin.enabled ? "disabled" : "enabled"}.`);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -155,6 +166,23 @@ export function PluginsView() {
     setError(null);
     setNotice(null);
     try {
+      if (command.action.type === "runtime-handler") {
+        const execution = await pluginRuntime.executeCommand(plugin.id, command.id);
+        const text = execution.ok
+          ? JSON.stringify(execution.result ?? null, null, 2)
+          : execution.error ?? "Command failed.";
+        setCommandResults((current) => ({
+          ...current,
+          [`${plugin.id}:${command.id}`]: text,
+        }));
+        if (execution.ok) {
+          setNotice(`Ran ${command.name} in the isolated plugin runtime (${execution.durationMs}ms).`);
+        } else {
+          setError(execution.error ?? "Runtime command failed.");
+        }
+        return;
+      }
+
       switch (command.action.type) {
         case "create-file":
           if (!activeProject) {
@@ -201,13 +229,43 @@ export function PluginsView() {
             <h1 className="text-2xl font-bold tracking-tight text-white">
               Plugin Studio
             </h1>
-            <p className="mt-1 text-sm text-slate-400">
+            <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Plugin Studio sections">
+          {(
+            [
+              ["installed", "Installed & Install"],
+              ["marketplace", "Marketplace"],
+              ["developer", "Developer Studio"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => setActiveTab(id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === id
+                  ? "border-indigo-500/50 bg-indigo-600/20 text-white"
+                  : "border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-sm text-slate-400">
               Install, authorize, and manage NOVA BUILDER extensions.
             </p>
           </div>
         </div>
       </header>
 
+      {activeTab === "marketplace" ? (
+        <PluginMarketplaceTab />
+      ) : activeTab === "developer" ? (
+        <PluginDeveloperStudioTab />
+      ) : (
+        <>
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       {notice && (
         <div
@@ -299,14 +357,31 @@ export function PluginsView() {
                       Authorized capabilities
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {plugin.grantedPermissions.map((permission) => (
-                        <span
-                          key={permission}
-                          className="rounded bg-slate-800 px-2 py-1 text-[10px] text-slate-300"
-                        >
-                          {PLUGIN_PERMISSION_LABELS[permission]}
-                        </span>
-                      ))}
+                      {plugin.manifest.permissions.map((permission) => {
+                        const granted = plugin.grantedPermissions.includes(permission);
+                        return (
+                          <label
+                            key={permission}
+                            className="inline-flex items-center gap-1.5 rounded bg-slate-800 px-2 py-1 text-[10px] text-slate-300"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={granted}
+                              disabled={working}
+                              aria-label={`${granted ? "Revoke" : "Grant"} ${permission} for ${plugin.manifest.name}`}
+                              onChange={(event) => {
+                                const next = event.target.checked
+                                  ? [...plugin.grantedPermissions, permission]
+                                  : plugin.grantedPermissions.filter((item) => item !== permission);
+                                void updatePluginPermissions(plugin.id, next).catch((err: unknown) => {
+                                  setError(getErrorMessage(err));
+                                });
+                              }}
+                            />
+                            {PLUGIN_PERMISSION_LABELS[permission]}
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -341,6 +416,14 @@ export function PluginsView() {
                             <Play className="h-3 w-3" />
                             Run
                           </button>
+                          {commandResults[`${plugin.id}:${command.id}`] && (
+                            <pre
+                              data-testid={`plugin-command-result-${plugin.id}-${command.id}`}
+                              className="w-full overflow-x-auto rounded-md border border-slate-800 bg-slate-950 p-2 font-mono text-[11px] text-emerald-300"
+                            >
+                              {commandResults[`${plugin.id}:${command.id}`]}
+                            </pre>
+                          )}
                         </div>
                       );
                     })}
@@ -481,6 +564,8 @@ export function PluginsView() {
           </div>
         </div>
       </section>
+            </>
+      )}
     </main>
   );
 }

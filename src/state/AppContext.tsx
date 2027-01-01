@@ -97,6 +97,7 @@ export function AppProvider({ children, services }: AppProviderProps) {
           setProjects(loadedProjects);
           setSettings(loadedSettings);
           setPlugins(loadedPlugins);
+          void resolvedServices.pluginRuntime.initialize();
         }
       } catch (err) {
         if (!cancelled) {
@@ -402,6 +403,86 @@ export function AppProvider({ children, services }: AppProviderProps) {
     [resolvedServices]
   );
 
+  const updatePluginPermissions = useCallback(
+    async (
+      pluginId: string,
+      permissions: readonly PluginPermission[]
+    ): Promise<InstalledPlugin> => {
+      setError(null);
+      const updated = await resolvedServices.pluginService.updatePermissions(
+        pluginId,
+        permissions
+      );
+      setPlugins((current) =>
+        current.map((plugin) => (plugin.id === pluginId ? updated : plugin))
+      );
+      return updated;
+    },
+    [resolvedServices]
+  );
+
+  const installPluginPackage = useCallback(
+    async (
+      rawPackage: unknown,
+      permissions: readonly PluginPermission[]
+    ): Promise<InstalledPlugin> => {
+      setError(null);
+      const installed = await resolvedServices.pluginPackageManager.installPackage(
+        rawPackage,
+        permissions
+      );
+      setPlugins((current) =>
+        [...current.filter((plugin) => plugin.id !== installed.id), installed]
+          .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name))
+      );
+      if (installed.enabled) {
+        try {
+          await resolvedServices.pluginRuntime.activatePlugin(
+            installed,
+            activeProject?.id
+          );
+        } catch {
+          // Lifecycle state captures faulted status without crashing UI
+        }
+      }
+      return installed;
+    },
+    [resolvedServices, activeProject?.id]
+  );
+
+  const upgradePluginPackage = useCallback(
+    async (
+      rawPackage: unknown,
+      permissions: readonly PluginPermission[]
+    ): Promise<InstalledPlugin> => {
+      setError(null);
+      const upgraded = await resolvedServices.pluginPackageManager.upgradePackage(
+        rawPackage,
+        permissions
+      );
+      setPlugins((current) =>
+        current.map((plugin) => (plugin.id === upgraded.id ? upgraded : plugin))
+      );
+      return upgraded;
+    },
+    [resolvedServices]
+  );
+
+  const rollbackPlugin = useCallback(
+    async (pluginId: string, backupId?: string): Promise<InstalledPlugin> => {
+      setError(null);
+      const restored = await resolvedServices.pluginPackageManager.rollbackPackage(
+        pluginId,
+        backupId
+      );
+      setPlugins((current) =>
+        current.map((plugin) => (plugin.id === restored.id ? restored : plugin))
+      );
+      return restored;
+    },
+    [resolvedServices]
+  );
+
   const listGenerationHistory = useCallback(
     async (projectId: string): Promise<GenerationRecord[]> => {
       return resolvedServices.generationOrchestrator.listHistory(projectId);
@@ -461,6 +542,10 @@ export function AppProvider({ children, services }: AppProviderProps) {
     aiRegistry: resolvedServices.aiRegistry,
     deploymentRegistry: resolvedServices.deploymentRegistry,
     plugins,
+    pluginRuntime: resolvedServices.pluginRuntime,
+    pluginPackageManager: resolvedServices.pluginPackageManager,
+    localCatalogProvider: resolvedServices.localCatalogProvider,
+    marketplaceService: resolvedServices.marketplaceService,
     gatewayClient: resolvedServices.gatewayClient,
     runtimeClient: resolvedServices.runtimeClient,
     gitClient: resolvedServices.gitClient,
@@ -496,6 +581,10 @@ export function AppProvider({ children, services }: AppProviderProps) {
     installPlugin,
     setPluginEnabled,
     uninstallPlugin,
+    updatePluginPermissions,
+    installPluginPackage,
+    upgradePluginPackage,
+    rollbackPlugin,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

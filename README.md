@@ -78,3 +78,10 @@ npm run preview       # Preview compiled web bundle
 - [`docs/DEPLOYMENT-LIFECYCLE.md`](docs/DEPLOYMENT-LIFECYCLE.md) — Multi-environment deployment, secret references, promotion, rollback & health checks
 - [`docs/RELEASE-READINESS-REPORT.md`](docs/RELEASE-READINESS-REPORT.md) — Automated release-readiness verification report
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Reconciled 12-phase roadmap (Phase 0 through Phase 11)
+
+### Phase 13 — Plugin Runtime, Developer SDK & Marketplace Infrastructure
+
+- Isolated plugin runtime (`src/core/plugins/runtime/`) with Web Worker / `node:vm` sandboxing, granular capabilities, live grant revocation, and resource limits.
+- Official TypeScript Developer SDK in `packages/nova-plugin-sdk/` (`@nova-builder/plugin-sdk`).
+- Standardized `.nova-plugin` packaging with SHA-256 integrity, upgrade/rollback, provider-independent marketplace infrastructure, and integrated Plugin Developer Studio.
+- Documentation: `docs/PHASE-13-PLUGIN-RUNTIME.md`, `docs/PLUGIN-DEVELOPER-GUIDE.md`, `docs/PHASE-13-SECURITY-REVIEW.md`, `docs/PHASE-13-VERIFICATION-REPORT.md`.

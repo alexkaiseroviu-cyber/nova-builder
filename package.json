@@ -25,7 +25,8 @@
     "smoke:git": "tsx scripts/git-smoke-test.ts",
     "smoke:debugging": "tsx scripts/debugging-smoke-test.ts",
     "smoke:sandbox": "tsx scripts/sandbox-smoke-test.ts",
-    "verify:release": "tsx scripts/release-readiness.ts"
+    "verify:release": "tsx scripts/release-readiness.ts",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -46,6 +47,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.1.4",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
@@ -62,6 +64,7 @@
     "fake-indexeddb": "^6.0.0",
     "globals": "^16.0.0",
     "jsdom": "^26.1.0",
+    "playwright": "^1.66.0",
     "tailwindcss": "^4.1.4",
     "tsx": "^4.23.16",
     "typescript": "^5.8.3",

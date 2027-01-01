@@ -38,6 +38,12 @@ function validateInstalledRecord(record: InstalledPlugin): InstalledPlugin {
     grantedPermissions: granted,
     installedAt: record.installedAt,
     updatedAt: record.updatedAt,
+    ...(record.source ? { source: record.source } : {}),
+    ...(record.packageDigest ? { packageDigest: record.packageDigest } : {}),
+    ...(record.trustStatus ? { trustStatus: record.trustStatus } : {}),
+    ...(record.runtimeEntryCode !== undefined
+      ? { runtimeEntryCode: record.runtimeEntryCode }
+      : {}),
   };
 }
 

@@ -106,6 +106,14 @@ export class PluginRuntime {
           this.loadedPlugins.set(evt.plugin.id, structuredClone(evt.plugin));
           if (!evt.plugin.enabled) {
             void this.deactivatePlugin(evt.plugin.id);
+          } else if (
+            evt.plugin.runtimeEntryCode &&
+            !this.host.isLoaded(evt.plugin.id) &&
+            this.lifecycle.getState(evt.plugin.id) !== "active"
+          ) {
+            void this.activatePlugin(evt.plugin).catch(() => {
+              // Fault isolation: activation failure is recorded in lifecycle state.
+            });
           }
         } else if (evt.type === "installed") {
           this.enforcer.syncPlugin(evt.plugin);

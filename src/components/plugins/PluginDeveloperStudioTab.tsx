@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   CheckCircle2,
   Download,
@@ -63,6 +63,8 @@ export function PluginDeveloperStudioTab() {
   const [builtPackage, setBuiltPackage] = useState<NovaPluginPackage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const testAbortRef = useRef<AbortController | null>(null);
 
   const capabilities = listAllCapabilities();
 
@@ -133,10 +135,14 @@ export function PluginDeveloperStudioTab() {
       };
       pluginRuntime.clearLogs(manifest.id);
       await pluginRuntime.activatePlugin(ephemeralPlugin, activeProject?.id);
+      const controller = new AbortController();
+      testAbortRef.current = controller;
+      setTesting(true);
       const exec = await pluginRuntime.executeCommand(
         manifest.id,
         "inspect-workspace",
-        {}
+        {},
+        controller.signal
       );
       setLogs(pluginRuntime.getLogs(manifest.id));
       if (exec.ok) {
@@ -149,7 +155,14 @@ export function PluginDeveloperStudioTab() {
     } catch (err: unknown) {
       setLogs(pluginRuntime.getLogs(pluginId.trim()));
       setError(err instanceof Error ? err.message : "Sandbox test failed.");
+    } finally {
+      testAbortRef.current = null;
+      setTesting(false);
     }
+  };
+
+  const handleCancelTest = () => {
+    testAbortRef.current?.abort("Cancelled from Developer Studio");
   };
 
   const handlePublishToLocalCatalog = async () => {
@@ -312,6 +325,14 @@ export function PluginDeveloperStudioTab() {
             >
               <Play className="h-3.5 w-3.5" />
               Test in Isolated Runtime
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelTest}
+              disabled={!testing}
+              className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-900/40 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Cancel Test
             </button>
             <button
               type="button"

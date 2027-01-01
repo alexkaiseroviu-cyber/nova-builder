@@ -43,6 +43,12 @@ export interface PluginSandboxInstance {
  */
 function buildWorkerBootstrapSource(): string {
   return `"use strict";
+// NOVA plugin worker bootstrap.
+// The worker global is locked down BEFORE plugin code executes, so constructor
+// chain escapes only reach disabled intrinsics. Host interaction uses a captured
+// postMessage reference exposed only through the frozen nova bridge.
+const hostPost = self.postMessage.bind(self);
+const PristineFunction = Function;
 const pendingRpc = new Map();
 let rpcSeq = 0;
 const commands = new Map();
@@ -53,7 +59,7 @@ function callHost(method, args) {
   return new Promise((resolve, reject) => {
     const callId = ++rpcSeq;
     pendingRpc.set(callId, { resolve, reject });
-    self.postMessage({ type: "rpc", callId, method, args: args || {} });
+    hostPost({ type: "rpc", callId, method, args: args || {} });
   });
 }
 
@@ -101,6 +107,72 @@ function createNovaBridge(pluginId, sdkVersion) {
   });
 }
 
+function denied(name) {
+  return function () {
+    throw new Error(name + " is disabled inside the NOVA plugin sandbox.");
+  };
+}
+
+function defineLocked(target, name, value) {
+  if (!target) return false;
+  try {
+    Object.defineProperty(target, name, {
+      value: value,
+      writable: false,
+      enumerable: false,
+      configurable: false,
+    });
+    return true;
+  } catch (e) {
+    try {
+      target[name] = value;
+      return true;
+    } catch (e2) {
+      return false;
+    }
+  }
+}
+
+function lockDownWorkerGlobal() {
+  const blockedApis = [
+    "fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "EventSource",
+    "WebTransport", "importScripts", "indexedDB", "caches", "localStorage",
+    "sessionStorage", "cookieStore", "BroadcastChannel", "MessageChannel",
+    "navigator", "location", "Worker", "SharedWorker", "Notification",
+    "FileReader", "FileReaderSync", "createImageBitmap", "postMessage", "close",
+    "webkitRequestFileSystem", "webkitResolveLocalFileSystemURL",
+  ];
+  let proto = self;
+  while (proto) {
+    for (const name of blockedApis) {
+      if (Object.prototype.hasOwnProperty.call(proto, name)) {
+        defineLocked(proto, name, undefined);
+      }
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  for (const name of blockedApis) {
+    if (name in self) defineLocked(self, name, undefined);
+  }
+
+  defineLocked(self, "eval", denied("eval"));
+
+  const functionProtos = [Function.prototype];
+  try { functionProtos.push(Object.getPrototypeOf(async function () {})); } catch (e) {}
+  try { functionProtos.push(Object.getPrototypeOf(function* () {})); } catch (e) {}
+  try { functionProtos.push(Object.getPrototypeOf(async function* () {})); } catch (e) {}
+  for (const fp of functionProtos) {
+    const desc = Object.getOwnPropertyDescriptor(fp, "constructor");
+    if (desc && typeof desc.value === "function") {
+      const blocked = denied(desc.value.name || "Function");
+      defineLocked(fp, "constructor", blocked);
+      if (desc.value.name) defineLocked(self, desc.value.name, blocked);
+    }
+  }
+  defineLocked(self, "Function", denied("Function"));
+  if ("WebAssembly" in self) defineLocked(self, "WebAssembly", undefined);
+}
+
 self.onmessage = async (ev) => {
   const msg = ev.data;
   if (!msg || typeof msg !== "object") return;
@@ -116,61 +188,25 @@ self.onmessage = async (ev) => {
 
   if (msg.type === "init") {
     try {
-      const nova = createNovaBridge(msg.pluginId, msg.sdkVersion);
-      const exportsObj = {};
-      const moduleObj = { exports: exportsObj };
-      const runner = new Function(
+      const runner = PristineFunction(
         "nova",
         "exports",
         "module",
-        "window",
-        "document",
-        "self",
-        "globalThis",
-        "fetch",
-        "XMLHttpRequest",
-        "WebSocket",
-        "EventSource",
-        "importScripts",
-        "indexedDB",
-        "caches",
-        "localStorage",
-        "sessionStorage",
-        "BroadcastChannel",
-        "navigator",
-        "location",
-        "process",
-        "require",
         '"use strict";\n' + msg.code
       );
-      const ret = runner(
-        nova,
-        exportsObj,
-        moduleObj,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined
-      );
-      pluginExports = moduleObj.exports || ret || {};
+      lockDownWorkerGlobal();
+      const nova = createNovaBridge(msg.pluginId, msg.sdkVersion);
+      const exportsObj = {};
+      const moduleObj = { exports: exportsObj };
+      const ret = runner(nova, exportsObj, moduleObj);
+      pluginExports =
+        moduleObj.exports && Object.keys(moduleObj.exports).length > 0
+          ? moduleObj.exports
+          : ret || moduleObj.exports || {};
       if (typeof pluginExports.activate === "function") {
         await pluginExports.activate(nova);
       }
-      self.postMessage({
+      hostPost({
         type: "response",
         reqId: msg.reqId,
         ok: true,
@@ -180,7 +216,7 @@ self.onmessage = async (ev) => {
         },
       });
     } catch (err) {
-      self.postMessage({
+      hostPost({
         type: "response",
         reqId: msg.reqId,
         ok: false,
@@ -200,9 +236,9 @@ self.onmessage = async (ev) => {
         throw new Error('Command handler "' + msg.handlerName + '" is not registered.');
       }
       const result = await fn(msg.payload || {});
-      self.postMessage({ type: "response", reqId: msg.reqId, ok: true, result });
+      hostPost({ type: "response", reqId: msg.reqId, ok: true, result });
     } catch (err) {
-      self.postMessage({
+      hostPost({
         type: "response",
         reqId: msg.reqId,
         ok: false,
@@ -218,9 +254,9 @@ self.onmessage = async (ev) => {
       for (const fn of list) {
         await fn(msg.envelope);
       }
-      self.postMessage({ type: "response", reqId: msg.reqId, ok: true, result: null });
+      hostPost({ type: "response", reqId: msg.reqId, ok: true, result: null });
     } catch (err) {
-      self.postMessage({
+      hostPost({
         type: "response",
         reqId: msg.reqId,
         ok: false,

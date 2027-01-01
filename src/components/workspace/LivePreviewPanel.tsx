@@ -24,6 +24,7 @@ import type {
   RuntimeStatusSnapshot,
 } from "../../core/runtime/contracts";
 import { validatePreviewUrl } from "../../core/runtime/previewUrl";
+import { IosSimulatorPreview } from "./IosSimulatorPreview";
 import type { PreviewToHostVisualMessage } from "../../core/visual-editor/contracts";
 import { validatePreviewVisualMessage } from "../../core/visual-editor/previewBridge";
 
@@ -113,6 +114,7 @@ export function LivePreviewPanel({
     }
   };
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [previewMode, setPreviewMode] = useState<"web" | "ios-simulator">("web");
 
   const validatedUrl = useMemo(
     () => validatePreviewUrl(status.previewUrl),
@@ -378,6 +380,33 @@ export function LivePreviewPanel({
 
         <div
           role="group"
+          aria-label="Preview mode"
+          className="flex items-center rounded-md border border-slate-800 bg-slate-950 p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={previewMode === "web"}
+            onClick={() => setPreviewMode("web")}
+            title="Standard Web Preview"
+            className={viewportBtnClass(previewMode === "web")}
+          >
+            <Monitor className="h-3 w-3" />
+            Web
+          </button>
+          <button
+            type="button"
+            aria-pressed={previewMode === "ios-simulator"}
+            onClick={() => setPreviewMode("ios-simulator")}
+            title="Device Preview (iOS Simulator via OmniEmu)"
+            className={viewportBtnClass(previewMode === "ios-simulator")}
+          >
+            <Smartphone className="h-3 w-3" />
+            Device Preview (iOS Simulator)
+          </button>
+        </div>
+
+        <div
+          role="group"
           aria-label="Preview viewport size"
           className="flex items-center rounded-md border border-slate-800 bg-slate-950 p-0.5"
         >
@@ -461,6 +490,14 @@ export function LivePreviewPanel({
         </span>
       </div>
 
+      {previewMode === "ios-simulator" ? (
+        <IosSimulatorPreview
+          previewUrl={validatedUrl.valid ? validatedUrl.normalizedUrl : status.previewUrl}
+          runtimeRunning={isRunning}
+          gatewayReachable={gatewayReachable}
+          onStartRuntime={() => onStart()}
+        />
+      ) : (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-950 p-3">
         {!gatewayReachable ? (
           <div className="max-w-md rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 text-center">
@@ -574,6 +611,7 @@ export function LivePreviewPanel({
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

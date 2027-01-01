@@ -163,3 +163,7 @@ dist-gateway/
 # Playwright
 playwright-artifacts/
 test-results/
+
+# Python virtual environments
+.venv/
+**/.venv/

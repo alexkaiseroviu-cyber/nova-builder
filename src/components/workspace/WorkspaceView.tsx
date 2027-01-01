@@ -29,6 +29,7 @@ import type {
   GenerationRecord,
 } from "../../core/generation/models";
 import { useApp } from "../../state/appServices";
+import { PluginWorkspaceExtensions } from "../plugins/PluginUIExtensions";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ErrorBanner } from "../common/ErrorBanner";
 import { RenameProjectModal } from "../dashboard/RenameProjectModal";
@@ -80,6 +81,7 @@ type RightPanelMode = "ai" | "preview" | "visual" | "api" | "database" | "env" |
 export function WorkspaceView() {
   const {
     activeProject,
+    pluginRuntime,
     setView,
     settings,
     error,
@@ -982,6 +984,7 @@ export function WorkspaceView() {
             )}
           </button>
 
+          <PluginWorkspaceExtensions runtime={pluginRuntime} />
           {exportFeedback && (
             <span className="text-xs text-emerald-400">{exportFeedback}</span>
           )}

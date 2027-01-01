@@ -23,6 +23,8 @@ import {
 } from "../../core/plugins/manifestValidator";
 import { useApp } from "../../state/appServices";
 import { ErrorBanner } from "../common/ErrorBanner";
+import { PluginMarketplaceTab } from "./PluginMarketplaceTab";
+import { PluginDeveloperStudioTab } from "./PluginDeveloperStudioTab";
 
 const MAX_IMPORT_BYTES = 256 * 1024;
 
@@ -45,6 +47,7 @@ export function PluginsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [activeTab, setActiveTab] = useState<"installed" | "marketplace" | "developer">("installed");
 
   const handleFileImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -201,13 +204,43 @@ export function PluginsView() {
             <h1 className="text-2xl font-bold tracking-tight text-white">
               Plugin Studio
             </h1>
-            <p className="mt-1 text-sm text-slate-400">
+            <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Plugin Studio sections">
+          {(
+            [
+              ["installed", "Installed & Install"],
+              ["marketplace", "Marketplace"],
+              ["developer", "Developer Studio"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => setActiveTab(id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === id
+                  ? "border-indigo-500/50 bg-indigo-600/20 text-white"
+                  : "border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-sm text-slate-400">
               Install, authorize, and manage NOVA BUILDER extensions.
             </p>
           </div>
         </div>
       </header>
 
+      {activeTab === "marketplace" ? (
+        <PluginMarketplaceTab />
+      ) : activeTab === "developer" ? (
+        <PluginDeveloperStudioTab />
+      ) : (
+        <>
       {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
       {notice && (
         <div
@@ -481,6 +514,8 @@ export function PluginsView() {
           </div>
         </div>
       </section>
+            </>
+      )}
     </main>
   );
 }

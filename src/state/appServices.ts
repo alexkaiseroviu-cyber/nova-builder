@@ -2,6 +2,10 @@ import { createContext, useContext } from "react";
 import { createDefaultAIProviderRegistry } from "../core/ai/builtinDescriptors";
 import { PluginService } from "../core/plugins/pluginService";
 import type { InstalledPlugin, PluginManifest, PluginPermission } from "../core/plugins/contracts";
+import { PluginRuntime } from "../core/plugins/runtime/pluginRuntime";
+import { PluginPackageManager } from "../core/plugins/packaging/packageManager";
+import { LocalCatalogProvider } from "../core/plugins/marketplace/localCatalogProvider";
+import { MarketplaceService } from "../core/plugins/marketplace/marketplaceService";
 import type { AIProviderCapabilityReport } from "../core/ai/contracts";
 import { GatewayAIClient, type GatewayHealth } from "../core/ai/gatewayClient";
 import type { AIProviderRegistry } from "../core/ai/registry";
@@ -37,6 +41,10 @@ export interface AppServices {
   verificationClient: VerificationClient;
   generationOrchestrator: GenerationOrchestrator;
   pluginService: PluginService;
+  pluginRuntime: PluginRuntime;
+  pluginPackageManager: PluginPackageManager;
+  localCatalogProvider: LocalCatalogProvider;
+  marketplaceService: MarketplaceService;
 }
 
 export interface AppContextValue {
@@ -49,6 +57,10 @@ export interface AppContextValue {
   aiRegistry: AIProviderRegistry;
   deploymentRegistry: DeploymentConnectorRegistry;
   plugins: InstalledPlugin[];
+  pluginRuntime: PluginRuntime;
+  pluginPackageManager: PluginPackageManager;
+  localCatalogProvider: LocalCatalogProvider;
+  marketplaceService: MarketplaceService;
   gatewayClient: GatewayAIClient;
   runtimeClient: RuntimeClient;
   gitClient: GitClient;
@@ -112,6 +124,19 @@ export interface AppContextValue {
   ) => Promise<InstalledPlugin>;
   setPluginEnabled: (pluginId: string, enabled: boolean) => Promise<InstalledPlugin>;
   uninstallPlugin: (pluginId: string) => Promise<void>;
+  updatePluginPermissions: (
+    pluginId: string,
+    permissions: readonly PluginPermission[]
+  ) => Promise<InstalledPlugin>;
+  installPluginPackage: (
+    rawPackage: unknown,
+    permissions: readonly PluginPermission[]
+  ) => Promise<InstalledPlugin>;
+  upgradePluginPackage: (
+    rawPackage: unknown,
+    permissions: readonly PluginPermission[]
+  ) => Promise<InstalledPlugin>;
+  rollbackPlugin: (pluginId: string, backupId?: string) => Promise<InstalledPlugin>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
@@ -130,11 +155,54 @@ export function createAppServices(
   const resolvedGit = gitClient ?? new GitClient();
   const resolvedVerification = verificationClient ?? new VerificationClient();
   const resolvedPlugins = pluginService ?? new PluginService(resolvedStorage);
+  const resolvedProjectService = new ProjectService(resolvedStorage);
+  const resolvedAiRegistry = createDefaultAIProviderRegistry();
+  const resolvedPackageManager = new PluginPackageManager(resolvedPlugins);
+  const resolvedLocalCatalog = new LocalCatalogProvider();
+  const resolvedMarketplace = new MarketplaceService(resolvedPackageManager, [
+    resolvedLocalCatalog,
+  ]);
+  const resolvedPluginRuntime = new PluginRuntime({
+    storage: resolvedStorage,
+    pluginService: resolvedPlugins,
+    workspace: {
+      getActiveProjectMetadata: async () => {
+        const projects = await resolvedProjectService.listProjects();
+        const first = projects[0];
+        if (!first) return null;
+        return {
+          projectId: first.id,
+          name: first.name,
+          template: first.metadata.framework,
+          filePaths: first.files.map((f) => f.path),
+        };
+      },
+      createProjectFile: async (projectId, path, content) => {
+        await resolvedProjectService.createFile(projectId, path, content);
+        return { created: true, path };
+      },
+      modifyProjectFile: async (projectId, path, content) => {
+        await resolvedProjectService.updateFile(projectId, path, content);
+        return { modified: true, path };
+      },
+    },
+    ai: {
+      listPermittedModels: async () =>
+        resolvedAiRegistry.list().map((d) => ({
+          providerId: d.id,
+          providerLabel: d.name,
+          model: d.defaultModels[0] ?? "",
+        })),
+      requestGeneration: async () => {
+        throw new Error("Configure an AI provider in Settings to run plugin AI generation.");
+      },
+    },
+  });
   return {
     storage: resolvedStorage,
-    projectService: new ProjectService(resolvedStorage),
+    projectService: resolvedProjectService,
     settingsService: new SettingsService(resolvedStorage),
-    aiRegistry: createDefaultAIProviderRegistry(),
+    aiRegistry: resolvedAiRegistry,
     deploymentRegistry: createDefaultDeploymentConnectorRegistry(),
     gatewayClient: resolvedGateway,
     runtimeClient: resolvedRuntime,
@@ -145,6 +213,10 @@ export function createAppServices(
       resolvedGateway
     ),
     pluginService: resolvedPlugins,
+    pluginRuntime: resolvedPluginRuntime,
+    pluginPackageManager: resolvedPackageManager,
+    localCatalogProvider: resolvedLocalCatalog,
+    marketplaceService: resolvedMarketplace,
   };
 }
 

@@ -117,16 +117,16 @@ export function validateAllowlistedHttpsUrl(
       reason: "Plugin has not declared any approved HTTPS endpoints in networkAllowlist.",
     };
   }
-  const normalizedTarget = parsed.origin + parsed.pathname;
   const matched = allowlist.some((entry) => {
     try {
       const allowedUrl = new URL(entry);
       if (allowedUrl.protocol !== "https:") return false;
       if (allowedUrl.origin !== parsed.origin) return false;
-      const prefix = allowedUrl.pathname.endsWith("/")
-        ? allowedUrl.pathname
-        : allowedUrl.pathname;
-      return normalizedTarget.startsWith(allowedUrl.origin + prefix);
+      const allowedPath = allowedUrl.pathname.replace(/\/+$/, "");
+      const pathPrefix = allowedPath ? `${allowedPath}/` : "/";
+      return (
+        parsed.pathname === allowedPath || parsed.pathname.startsWith(pathPrefix)
+      );
     } catch {
       return false;
     }

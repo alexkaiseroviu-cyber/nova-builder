@@ -199,6 +199,73 @@ function buildPreviewBridgeScript(): string {
     return origError.apply(console, arguments);
   };
 
+  // Match the white canvas of NOVA's standard web preview when the app
+  // does not define its own background. OmniEmu's iframe is otherwise transparent.
+  try {
+    var ownsDefaultBackground = false;
+    var backgroundObserver = null;
+    var isTransparent = function (value) {
+      return !value || value === "transparent" || value === "rgba(0, 0, 0, 0)";
+    };
+    var syncDefaultBackground = function () {
+      var root = document.documentElement;
+      var body = document.body;
+      if (!root || !body) return;
+      if (backgroundObserver) backgroundObserver.disconnect();
+      try {
+        if (ownsDefaultBackground) {
+          root.style.removeProperty("background-color");
+          ownsDefaultBackground = false;
+        }
+        var hs = window.getComputedStyle(root);
+        var bs = window.getComputedStyle(body);
+        if (!root.style.backgroundColor && !root.style.background &&
+            isTransparent(hs.backgroundColor) && hs.backgroundImage === "none" &&
+            isTransparent(bs.backgroundColor) && bs.backgroundImage === "none" &&
+            hs.colorScheme.indexOf("dark") === -1) {
+          root.style.setProperty("background-color", "#ffffff");
+          ownsDefaultBackground = true;
+        }
+      } finally {
+        if (backgroundObserver) {
+          backgroundObserver.observe(document.documentElement, {
+            subtree: true, childList: true, attributes: true,
+            attributeFilter: ["class", "style"]
+          });
+        }
+      }
+    };
+    var startDefaultBackground = function () {
+      if (window.MutationObserver) {
+        var scheduled = false;
+        backgroundObserver = new MutationObserver(function (records) {
+          var relevant = false;
+          for (var i = 0; i < records.length; i++) {
+            var t = records[i].target;
+            if (t === document.documentElement || t === document.body ||
+                (t.nodeName === "HEAD") || (t.nodeName === "STYLE") ||
+                (t.parentNode && t.parentNode.nodeName === "HEAD")) {
+              relevant = true;
+              break;
+            }
+          }
+          if (!relevant || scheduled) return;
+          scheduled = true;
+          window.requestAnimationFrame(function () {
+            scheduled = false;
+            syncDefaultBackground();
+          });
+        });
+      }
+      syncDefaultBackground();
+    };
+    if (document.body) startDefaultBackground();
+    else document.addEventListener("DOMContentLoaded", startDefaultBackground);
+    window.addEventListener("load", function () {
+      if (document.body) syncDefaultBackground();
+    });
+  } catch (_) {}
+
   try {
     var es = new EventSource("/__nova_hmr");
     es.addEventListener("reload", function () {

@@ -24,6 +24,7 @@ import type {
   RuntimeStatusSnapshot,
 } from "../../core/runtime/contracts";
 import { validatePreviewUrl } from "../../core/runtime/previewUrl";
+import { IosSimulatorPreview } from "./IosSimulatorPreview";
 import type { PreviewToHostVisualMessage } from "../../core/visual-editor/contracts";
 import { validatePreviewVisualMessage } from "../../core/visual-editor/previewBridge";
 
@@ -113,6 +114,7 @@ export function LivePreviewPanel({
     }
   };
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [previewMode, setPreviewMode] = useState<"web" | "ios-simulator">("web");
 
   const validatedUrl = useMemo(
     () => validatePreviewUrl(status.previewUrl),
@@ -206,6 +208,7 @@ export function LivePreviewPanel({
       className="flex h-full min-h-0 flex-1 flex-col bg-slate-950"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/70 px-3 py-2">
+        {previewMode === "web" && (
         <div
           data-testid="sandbox-runtime-bar"
           className="flex w-full flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5 text-[11px]"
@@ -259,7 +262,8 @@ export function LivePreviewPanel({
             )}
           </div>
         </div>
-        {(compatibility.hasBackend || status.backend || status.database) && (
+        )}
+        {previewMode === "web" && (compatibility.hasBackend || status.backend || status.database) && (
           <div className="flex w-full flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 pb-1.5 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">
               {compatibility.hasFrontend && (
@@ -362,7 +366,7 @@ export function LivePreviewPanel({
             Restart
           </button>
 
-          {isRunning && iframeSrc && (
+          {isRunning && iframeSrc && previewMode === "web" && (
             <button
               type="button"
               onClick={() => setReloadNonce((n) => n + 1)}
@@ -376,6 +380,34 @@ export function LivePreviewPanel({
           )}
         </div>
 
+        <div
+          role="group"
+          aria-label="Preview mode"
+          className="flex items-center rounded-md border border-slate-800 bg-slate-950 p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={previewMode === "web"}
+            onClick={() => setPreviewMode("web")}
+            title="Standard Web Preview"
+            className={viewportBtnClass(previewMode === "web")}
+          >
+            <Monitor className="h-3 w-3" />
+            Web
+          </button>
+          <button
+            type="button"
+            aria-pressed={previewMode === "ios-simulator"}
+            onClick={() => setPreviewMode("ios-simulator")}
+            title="Device Preview (iOS Simulator via OmniEmu)"
+            className={viewportBtnClass(previewMode === "ios-simulator")}
+          >
+            <Smartphone className="h-3 w-3" />
+            Device Preview (iOS Simulator)
+          </button>
+        </div>
+
+        {previewMode === "web" && (
         <div
           role="group"
           aria-label="Preview viewport size"
@@ -422,6 +454,7 @@ export function LivePreviewPanel({
             Full
           </button>
         </div>
+        )}
 
         {onOpenVisualEditor && (
           <button
@@ -448,6 +481,7 @@ export function LivePreviewPanel({
         )}
       </div>
 
+      {previewMode === "web" && (
       <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/40 px-3 py-1.5 text-[11px] text-slate-400">
         <span className="truncate font-mono">
           {isRunning && validatedUrl.valid
@@ -460,7 +494,16 @@ export function LivePreviewPanel({
           {status.state === "reloading" ? "Reloading..." : status.state}
         </span>
       </div>
+      )}
 
+      {previewMode === "ios-simulator" ? (
+        <IosSimulatorPreview
+          previewUrl={validatedUrl.valid ? validatedUrl.normalizedUrl : status.previewUrl}
+          runtimeRunning={isRunning}
+          gatewayReachable={gatewayReachable}
+          onStartRuntime={() => onStart()}
+        />
+      ) : (
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-slate-950 p-3">
         {!gatewayReachable ? (
           <div className="max-w-md rounded-xl border border-amber-500/30 bg-amber-500/5 p-5 text-center">
@@ -574,6 +617,7 @@ export function LivePreviewPanel({
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

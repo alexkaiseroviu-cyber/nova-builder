@@ -1194,6 +1194,207 @@ class Lab {
     };
     for (const listener of this.listeners) listener();
   }
+
+  // ===== Plugin VM API =====
+  // These methods expose read-only inspection and approved lifecycle
+  // operations to plugin code through the NOVA plugin SDK.
+
+  listMachines(): {
+    id: string;
+    name: string;
+    status: MachineStatus;
+    ramKB: number;
+    diskKB: number;
+    width: number;
+    height: number;
+    pc: number;
+    cycles: number;
+    halted: boolean;
+    trap: string | null;
+  }[] {
+    return [...this.instances.values()].map((inst) => {
+      const profile = this.profiles.find((p) => p.id === inst.profileId);
+      const cpu = inst.cpu;
+      return {
+        id: inst.id,
+        name: profile?.name ?? "Unknown",
+        status: inst.status,
+        ramKB: profile?.ramKB ?? 256,
+        diskKB: profile?.diskKB ?? 64,
+        width: profile?.width ?? 320,
+        height: profile?.height ?? 200,
+        pc: cpu?.pc ?? 0,
+        cycles: cpu?.cycles ?? 0,
+        halted: cpu?.halted ?? true,
+        trap: cpu?.trap ?? inst.error,
+      };
+    });
+  }
+
+  getMachine(id: string): {
+    id: string;
+    name: string;
+    status: MachineStatus;
+    ramKB: number;
+    diskKB: number;
+    width: number;
+    height: number;
+    pc: number;
+    cycles: number;
+    halted: boolean;
+    trap: string | null;
+  } | null {
+    const inst = this.instances.get(id);
+    if (!inst) return null;
+    const profile = this.profiles.find((p) => p.id === inst.profileId);
+    const cpu = inst.cpu;
+    return {
+      id: inst.id,
+      name: profile?.name ?? "Unknown",
+      status: inst.status,
+      ramKB: profile?.ramKB ?? 256,
+      diskKB: profile?.diskKB ?? 64,
+      width: profile?.width ?? 320,
+      height: profile?.height ?? 200,
+      pc: cpu?.pc ?? 0,
+      cycles: cpu?.cycles ?? 0,
+      halted: cpu?.halted ?? true,
+      trap: cpu?.trap ?? inst.error,
+    };
+  }
+
+  getRegisters(id: string): { index: number; name: string; value: number }[] {
+    const inst = this.instances.get(id);
+    if (!inst?.cpu) return [];
+    const names = [
+      "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2",
+      "s0", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
+      "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7",
+      "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6",
+    ];
+    return Array.from(inst.cpu.reg, (value, index) => ({
+      index,
+      name: names[index] ?? `x${index}`,
+      value,
+    }));
+  }
+
+  readMemory(id: string, address: number, length: number): number[] {
+    const inst = this.instances.get(id);
+    if (!inst?.cpu) return [];
+    const ram = inst.cpu.ram;
+    const result: number[] = [];
+    for (let i = 0; i < length && address + i < ram.length; i++) {
+      result.push(ram[address + i] ?? 0);
+    }
+    return result;
+  }
+
+  listDiskFiles(id: string): { name: string; size: number }[] {
+    const disk = this.disks.get(id);
+    if (!disk) return [];
+    return listDisk(disk).map((f) => ({ name: f.name, size: f.data.length }));
+  }
+
+  listSnapshots(machineId: string): { id: string; machineId: string; name: string; timestamp: number }[] {
+    return this.snaps
+      .filter((s) => s.instanceId === machineId)
+      .map((s) => ({
+        id: s.id,
+        machineId: s.instanceId,
+        name: s.name,
+        timestamp: s.t,
+      }));
+  }
+
+  deleteMachine(id: string): { ok: boolean } {
+    const inst = this.instances.get(id);
+    if (!inst) return { ok: false };
+    // Power off first
+    inst.status = "stopped";
+    if (inst.cpu) inst.cpu.halted = true;
+    this.instances.delete(id);
+    this.disks.delete(id);
+    this.sources.delete(id);
+    if (this.focusId === id) {
+      this.focusId = this.instances.keys().next().value ?? null;
+    }
+    this.saveMeta();
+    this.publish();
+    this.log("info", `Deleted machine ${id}.`);
+    return { ok: true };
+  }
+
+  setPower(id: string, on: boolean): { ok: boolean } {
+    const inst = this.instances.get(id);
+    if (!inst) return { ok: false };
+    if (on) {
+      // Focus and power on
+      this.focusId = id;
+      void this.coldBoot(id).catch(() => undefined);
+    } else {
+      inst.status = "stopped";
+      if (inst.cpu) inst.cpu.halted = true;
+      this.publish();
+    }
+    return { ok: true };
+  }
+
+  resetMachine(id: string): { ok: boolean } {
+    const inst = this.instances.get(id);
+    if (!inst) return { ok: false };
+    this.focusId = id;
+    void this.reset().catch(() => undefined);
+    return { ok: true };
+  }
+
+  pauseMachine(id: string): { ok: boolean } {
+    const inst = this.instances.get(id);
+    if (!inst) return { ok: false };
+    if (inst.status === "running") {
+      this.focusId = id;
+      this.pause();
+    }
+    return { ok: true };
+  }
+
+  resumeMachine(id: string): { ok: boolean } {
+    const inst = this.instances.get(id);
+    if (!inst) return { ok: false };
+    if (inst.status === "paused") {
+      this.focusId = id;
+      void this.coldBoot(id).catch(() => undefined);
+    }
+    return { ok: true };
+  }
+
+  createSnapshotFor(machineId: string, name: string): { id: string; machineId: string; name: string; timestamp: number } | null {
+    const inst = this.instances.get(machineId);
+    if (!inst?.cpu) return null;
+    const snapId = newId();
+    const meta: SnapMeta = {
+      id: snapId,
+      instanceId: machineId,
+      name: name || stamp(),
+      t: Date.now(),
+    };
+    const body: Resume = { ...inst.cpu.capture(), status: inst.status };
+    this.snaps.push(meta);
+    void idbSet(`snap:${snapId}`, body).catch(() => undefined);
+    this.saveMeta();
+    this.publish();
+    return { id: meta.id, machineId: meta.instanceId, name: meta.name, timestamp: meta.t };
+  }
+
+  deleteSnapshotById(snapshotId: string): { ok: boolean } {
+    const index = this.snaps.findIndex((s) => s.id === snapshotId);
+    if (index === -1) return { ok: false };
+    this.snaps.splice(index, 1);
+    void idbDel(`snap:${snapshotId}`).catch(() => undefined);
+    this.saveMeta();
+    this.publish();
+    return { ok: true };
+  }
 }
 
 export const lab = new Lab();

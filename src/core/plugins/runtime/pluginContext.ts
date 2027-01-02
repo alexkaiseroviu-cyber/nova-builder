@@ -61,6 +61,56 @@ export interface HostNetworkBridge {
   ) => Promise<{ status: number; body: string }>;
 }
 
+export interface VmMachineInfo {
+  id: string;
+  name: string;
+  status: "stopped" | "running" | "paused" | "halted" | "fault";
+  ramKB: number;
+  diskKB: number;
+  width: number;
+  height: number;
+  pc: number;
+  cycles: number;
+  halted: boolean;
+  trap: string | null;
+}
+
+export interface VmRegisterInfo {
+  index: number;
+  name: string;
+  value: number;
+}
+
+export interface VmSnapshotInfo {
+  id: string;
+  machineId: string;
+  name: string;
+  timestamp: number;
+}
+
+export interface VmDiskFile {
+  name: string;
+  size: number;
+}
+
+export interface HostVmBridge {
+  listMachines: () => Promise<VmMachineInfo[]>;
+  getMachine: (id: string) => Promise<VmMachineInfo | null>;
+  getRegisters: (machineId: string) => Promise<VmRegisterInfo[]>;
+  readMemory: (machineId: string, address: number, length: number) => Promise<number[]>;
+  listDisk: (machineId: string) => Promise<VmDiskFile[]>;
+  listSnapshots: (machineId: string) => Promise<VmSnapshotInfo[]>;
+  createMachine: (config: { name: string; ramKB: number; diskKB: number }) => Promise<VmMachineInfo>;
+  deleteMachine: (id: string) => Promise<{ ok: boolean }>;
+  powerOn: (id: string) => Promise<{ ok: boolean }>;
+  powerOff: (id: string) => Promise<{ ok: boolean }>;
+  reset: (id: string) => Promise<{ ok: boolean }>;
+  pause: (id: string) => Promise<{ ok: boolean }>;
+  resume: (id: string) => Promise<{ ok: boolean }>;
+  createSnapshot: (machineId: string, name: string) => Promise<VmSnapshotInfo>;
+  deleteSnapshot: (snapshotId: string) => Promise<{ ok: boolean }>;
+}
+
 export interface PluginHostServices {
   storage: NovaStorageAdapter;
   enforcer: CapabilityEnforcer;
@@ -70,6 +120,7 @@ export interface PluginHostServices {
   workspace?: HostWorkspaceBridge;
   ai?: HostAiBridge;
   network?: HostNetworkBridge;
+  vm?: HostVmBridge;
   onLog: (entry: PluginLogEntry) => void;
 }
 
@@ -365,6 +416,103 @@ export class PluginHostContext {
         const event = String(args.event ?? "") as PluginEventName;
         this.assertCapability("events.subscribe", { event });
         return { subscribed: true, event };
+      }
+
+      // ===== VM capabilities =====
+      case "vm.machines.read": {
+        this.assertCapability("vm.machines.read");
+        if (!this.services.vm) return [];
+        return this.services.vm.listMachines();
+      }
+
+      case "vm.machine.read": {
+        this.assertCapability("vm.machine.read");
+        if (!this.services.vm) return null;
+        return this.services.vm.getMachine(String(args.id ?? ""));
+      }
+
+      case "vm.registers.read": {
+        this.assertCapability("vm.registers.read");
+        if (!this.services.vm) return [];
+        return this.services.vm.getRegisters(String(args.machineId ?? ""));
+      }
+
+      case "vm.memory.read": {
+        this.assertCapability("vm.memory.read");
+        if (!this.services.vm) return [];
+        const address = Number(args.address ?? 0);
+        const length = Math.min(Number(args.length ?? 0), 4096);
+        return this.services.vm.readMemory(String(args.machineId ?? ""), address, length);
+      }
+
+      case "vm.disk.read": {
+        this.assertCapability("vm.disk.read");
+        if (!this.services.vm) return [];
+        return this.services.vm.listDisk(String(args.machineId ?? ""));
+      }
+
+      case "vm.snapshots.read": {
+        this.assertCapability("vm.snapshots.read");
+        if (!this.services.vm) return [];
+        return this.services.vm.listSnapshots(String(args.machineId ?? ""));
+      }
+
+      case "vm.machine.create": {
+        this.assertCapability("vm.machine.create");
+        if (!this.services.vm) throw new Error("VM bridge not available.");
+        return this.services.vm.createMachine({
+          name: String(args.name ?? "Plugin Machine"),
+          ramKB: Number(args.ramKB ?? 256),
+          diskKB: Number(args.diskKB ?? 64),
+        });
+      }
+
+      case "vm.machine.delete": {
+        this.assertCapability("vm.machine.delete");
+        if (!this.services.vm) return { ok: false };
+        return this.services.vm.deleteMachine(String(args.id ?? ""));
+      }
+
+      case "vm.machine.power": {
+        this.assertCapability("vm.machine.power");
+        if (!this.services.vm) return { ok: false };
+        const on = Boolean(args.on);
+        return on
+          ? this.services.vm.powerOn(String(args.id ?? ""))
+          : this.services.vm.powerOff(String(args.id ?? ""));
+      }
+
+      case "vm.machine.reset": {
+        this.assertCapability("vm.machine.reset");
+        if (!this.services.vm) return { ok: false };
+        return this.services.vm.reset(String(args.id ?? ""));
+      }
+
+      case "vm.machine.pause": {
+        this.assertCapability("vm.machine.pause");
+        if (!this.services.vm) return { ok: false };
+        return this.services.vm.pause(String(args.id ?? ""));
+      }
+
+      case "vm.machine.resume": {
+        this.assertCapability("vm.machine.pause");
+        if (!this.services.vm) return { ok: false };
+        return this.services.vm.resume(String(args.id ?? ""));
+      }
+
+      case "vm.snapshots.create": {
+        this.assertCapability("vm.snapshots.create");
+        if (!this.services.vm) throw new Error("VM bridge not available.");
+        return this.services.vm.createSnapshot(
+          String(args.machineId ?? ""),
+          String(args.name ?? "")
+        );
+      }
+
+      case "vm.snapshots.delete": {
+        this.assertCapability("vm.snapshots.delete");
+        if (!this.services.vm) return { ok: false };
+        return this.services.vm.deleteSnapshot(String(args.id ?? ""));
       }
 
       default:

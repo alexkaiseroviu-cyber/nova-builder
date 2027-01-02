@@ -37,6 +37,21 @@ export const PLUGIN_CAPABILITIES = [
   "ui.toolbar.register",
   "ui.contextMenu.register",
   "events.subscribe",
+  // VM capabilities - read-only inspection
+  "vm.machines.read",
+  "vm.machine.read",
+  "vm.registers.read",
+  "vm.memory.read",
+  "vm.disk.read",
+  "vm.snapshots.read",
+  // VM capabilities - lifecycle operations (require approval)
+  "vm.machine.create",
+  "vm.machine.delete",
+  "vm.machine.power",
+  "vm.machine.reset",
+  "vm.machine.pause",
+  "vm.snapshots.create",
+  "vm.snapshots.delete",
 ] as const;
 
 export type PluginPermission = (typeof PLUGIN_CAPABILITIES)[number];
@@ -50,7 +65,8 @@ export type CapabilityCategory =
   | "Network"
   | "UI"
   | "Events"
-  | "System";
+  | "System"
+  | "VM";
 
 export type CapabilityRisk = "low" | "medium" | "high";
 
@@ -70,6 +86,19 @@ export const PLUGIN_PERMISSION_LABELS: Record<PluginPermission, string> = {
   "ui.toolbar.register": "Register workspace toolbar actions",
   "ui.contextMenu.register": "Register contextual menu actions",
   "events.subscribe": "Subscribe to approved application events",
+  "vm.machines.read": "List virtual machines and their status",
+  "vm.machine.read": "Inspect a virtual machine's details",
+  "vm.registers.read": "Read CPU register values",
+  "vm.memory.read": "Read virtual machine memory",
+  "vm.disk.read": "List virtual disk files",
+  "vm.snapshots.read": "List machine snapshots",
+  "vm.machine.create": "Create a new virtual machine",
+  "vm.machine.delete": "Delete a virtual machine",
+  "vm.machine.power": "Power on or off a virtual machine",
+  "vm.machine.reset": "Reset a virtual machine",
+  "vm.machine.pause": "Pause or resume a virtual machine",
+  "vm.snapshots.create": "Create a machine snapshot",
+  "vm.snapshots.delete": "Delete a machine snapshot",
 };
 
 export const APPROVED_PLUGIN_EVENTS = [
@@ -81,6 +110,11 @@ export const APPROVED_PLUGIN_EVENTS = [
   "command.executed",
   "plugin.activated",
   "plugin.deactivated",
+  "vm.machine.created",
+  "vm.machine.deleted",
+  "vm.machine.stateChanged",
+  "vm.snapshot.created",
+  "vm.snapshot.restored",
 ] as const;
 
 export type PluginEventName = (typeof APPROVED_PLUGIN_EVENTS)[number];

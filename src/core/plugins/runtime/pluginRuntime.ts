@@ -12,6 +12,7 @@ import { PluginUIExtensionRegistry } from "../uiExtensions";
 import type {
   HostAiBridge,
   HostNetworkBridge,
+  HostVmBridge,
   HostWorkspaceBridge,
   PluginLogEntry,
 } from "./pluginContext";
@@ -37,6 +38,7 @@ export interface PluginRuntimeOptions {
   workspace?: HostWorkspaceBridge;
   ai?: HostAiBridge;
   network?: HostNetworkBridge;
+  vm?: HostVmBridge;
   resourceLimits?: Partial<PluginResourceLimits>;
   preferredTransport?: "web-worker" | "node-vm";
 }
@@ -83,6 +85,7 @@ export class PluginRuntime {
         workspace: options.workspace,
         ai: options.ai,
         network: options.network,
+        vm: options.vm,
         onLog: (entry) => this.recordLog(entry),
       },
       options.preferredTransport

@@ -37,3 +37,25 @@ export { readConsole } from "./omni/console.ts";
 export { App as OmniEmuApp } from "./components/omni/app.tsx";
 export { Button } from "./components/ui/button.tsx";
 export { cn } from "./utils.ts";
+
+// Web Worker Infrastructure
+export { OmniWorkerManager } from "./worker/worker-manager.ts";
+export type { WorkerManagerOptions } from "./worker/worker-manager.ts";
+export {
+  OmniWorkerError,
+  WorkerInitializationError,
+  WorkerExecutionError,
+  WorkerTimeoutError,
+  WorkerCrashError,
+  isWorkerError,
+  normalizeWorkerError,
+} from "./worker/worker-errors.ts";
+export type {
+  WorkerRequest,
+  WorkerResponse,
+  WorkerRequestType,
+  WorkerResponseType,
+  CpuStateData,
+  CpuImageData,
+} from "./worker/worker-protocol.ts";
+export { WORKER_ERROR_CODES, WorkerProtocolError } from "./worker/worker-protocol.ts";

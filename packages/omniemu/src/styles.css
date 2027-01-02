@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0e0f10;
+  --color-elevated: #17191c;
+  --color-subtle: #22262b;
+  --color-fg: #eceae4;
+  --color-muted: #9a9ea6;
+  --color-faint: #6c717a;
+  --color-line: #2c3138;
+  --color-accent: #d5d8de;
+  --color-accent-fg: #14161a;
+  --color-ok: #7f9a86;
+  --color-danger: #c46a5c;
+  --font-sans: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-accent-fg);
+  }
+}
+
+.safe-x {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.safe-b {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding-inline: 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  transition-property: transform, opacity, background-color;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.btn:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.btn-primary {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+
+.btn-line {
+  background: var(--color-elevated);
+  color: var(--color-fg);
+  border-color: var(--color-line);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-fg);
+}
+
+.btn-danger {
+  background: transparent;
+  color: var(--color-danger);
+  border-color: var(--color-line);
+}
+
+.btn-icon {
+  width: 2.75rem;
+  padding-inline: 0;
+}
+
+.only-mobile {
+  display: flex;
+}
+
+@media (min-width: 48rem) {
+  .only-mobile {
+    display: none;
+  }
+}
+
+.field {
+  height: 2.75rem;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-line);
+  background: var(--color-elevated);
+  color: var(--color-fg);
+  padding-inline: 0.75rem;
+  font-size: 1rem;
+}
+
+.btn-tight {
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.display {
+  display: block;
+  width: min(100%, calc(34vh * var(--guest-w, 320) / var(--guest-h, 200)));
+  height: auto;
+  max-width: 100%;
+  margin-inline: auto;
+  image-rendering: pixelated;
+  touch-action: none;
+  background: var(--color-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -27,7 +27,7 @@ import { SettingsService } from "../core/settings/settingsService";
 import { createDefaultStorage } from "../core/storage/createStorage";
 import type { NovaStorageAdapter, StorageBackendInfo } from "../core/storage/storageAdapter";
 
-export type AppView = "dashboard" | "workspace" | "settings" | "plugins";
+export type AppView = "dashboard" | "workspace" | "settings" | "plugins" | "omniemu";
 
 export interface AppServices {
   storage: NovaStorageAdapter;

@@ -173,7 +173,6 @@ class Lab {
   private consoleText = "";
   private snap: LabSnap = EMPTY;
   private startPromise: Promise<void> | null = null;
-  private raf = 0;
   private lastStats = 0;
   private lastSave = 0;
   private saving = false;
@@ -804,7 +803,7 @@ class Lab {
     this.ready = true;
     this.publish();
     this.paint();
-    this.raf = requestAnimationFrame(this.frame);
+    requestAnimationFrame(this.frame);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") void this.saveResumes();
     });
@@ -855,7 +854,7 @@ class Lab {
       this.lastSave = now;
       void this.saveResumes();
     }
-    this.raf = requestAnimationFrame(this.frame);
+    requestAnimationFrame(this.frame);
   };
 
   private paint(): void {

@@ -1,5 +1,5 @@
 // OMNIEMU Package Entry Point
-// Exports the core virtual machine functionality
+// Exports the core virtual machine functionality and UI
 
 // CPU Interpreter
 export { Cpu } from "./omni/cpu.ts";
@@ -14,13 +14,13 @@ export { assemble, STARTER_SOURCE } from "./omni/assemble.ts";
 
 // Machine Management
 export { lab } from "./omni/lab.ts";
-export type { MachineStatus, LogLine, SnapMeta } from "./omni/lab.ts";
+export type { MachineStatus, LogLine, SnapMeta, LabSnap } from "./omni/lab.ts";
 
 // Storage
 export { idbGet, idbSet, idbDel, idbKeys, idbWrite } from "./omni/idb.ts";
 
 // Profiles & Layout
-export { defaultLattice, canStart } from "./omni/profiles.ts";
+export { defaultLattice, canStart, newId, suggestMachineName } from "./omni/profiles.ts";
 export type { LatticeProfile, Profile } from "./omni/profiles.ts";
 export { RAM_BASE, DEV, PAL, X, LIMITS } from "./omni/layout.ts";
 
@@ -32,3 +32,8 @@ export { migrateSavedState } from "./omni/saved-state.ts";
 
 // Console
 export { readConsole } from "./omni/console.ts";
+
+// UI Components
+export { App as OmniEmuApp } from "./components/omni/app.tsx";
+export { Button } from "./components/ui/button.tsx";
+export { cn } from "./utils.ts";

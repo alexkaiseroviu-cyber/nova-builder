@@ -1,6 +1,7 @@
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { DashboardView } from "./components/dashboard/DashboardView";
 import { PluginsView } from "./components/plugins/PluginsView";
+import { NovaEdgeDock } from "./components/layout/EdgeDock";
 import { TopNav } from "./components/layout/TopNav";
 import { SettingsView } from "./components/settings/SettingsView";
 import { WorkspaceView } from "./components/workspace/WorkspaceView";
@@ -22,6 +23,7 @@ function AppShell() {
         {view === "settings" && <SettingsView />}
         {view === "plugins" && <PluginsView />}
       </div>
+      <NovaEdgeDock />
     </div>
   );
 }

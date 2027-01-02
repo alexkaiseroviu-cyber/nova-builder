@@ -4,7 +4,6 @@ import {
   PlatformLogger,
   NotificationService,
   TaskManager,
-  type PlatformEvent,
 } from "@nova/platform-core";
 
 describe("PlatformEventBus", () => {
@@ -197,19 +196,19 @@ describe("TaskManager", () => {
 
   it("supports task cancellation", async () => {
     const manager = new TaskManager();
-    let rejectTask: ((reason?: unknown) => void) | undefined;
 
-    const taskPromise = manager.run(
-      "Cancellable Task",
-      async (signal) => {
-        return new Promise((_resolve, reject) => {
-          rejectTask = reject;
-          signal.addEventListener("abort", () => {
-            reject(new Error("Aborted"));
+    const taskPromise = manager
+      .run(
+        "Cancellable Task",
+        async (signal) => {
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () => {
+              reject(new Error("Aborted"));
+            });
           });
-        });
-      }
-    ).catch((e) => e);
+        }
+      )
+      .catch((e) => e);
 
     // Wait for task to start
     await new Promise((r) => setTimeout(r, 10));
@@ -220,7 +219,7 @@ describe("TaskManager", () => {
     const cancelled = manager.cancel(tasks[0]!.id);
     expect(cancelled).toBe(true);
 
-    const result = await taskPromise;
+    await taskPromise;
     const task = manager.getTask(tasks[0]!.id);
     expect(task?.status).toBe("cancelled");
   });

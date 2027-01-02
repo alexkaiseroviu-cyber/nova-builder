@@ -60,6 +60,17 @@ export type {
 } from "./worker/worker-protocol.ts";
 export { WORKER_ERROR_CODES, WorkerProtocolError } from "./worker/worker-protocol.ts";
 
+// Worker Machine Adapter
+export {
+  WorkerMachine,
+  createWorkerMachine,
+} from "./worker/worker-machine.ts";
+export type {
+  WorkerMachineState,
+  WorkerMachineStatus,
+  WorkerMachineOptions,
+} from "./worker/worker-machine.ts";
+
 // AI VM Tools
 export {
   VM_TOOL_REGISTRY,

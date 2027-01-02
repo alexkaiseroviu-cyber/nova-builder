@@ -15,7 +15,25 @@ export type NovaCapabilityId =
   | "network.https.fetch"
   | "ui.toolbar.register"
   | "ui.contextMenu.register"
-  | "events.subscribe";
+  | "events.subscribe"
+  // VM capabilities - read-only inspection
+  | "vm.machines.read"
+  | "vm.machine.read"
+  | "vm.registers.read"
+  | "vm.memory.read"
+  | "vm.disk.read"
+  | "vm.snapshots.read"
+  | "vm.status.read"
+  // VM capabilities - lifecycle operations (require approval)
+  | "vm.machine.create"
+  | "vm.machine.delete"
+  | "vm.machine.power"
+  | "vm.machine.reset"
+  | "vm.machine.pause"
+  | "vm.snapshots.create"
+  | "vm.snapshots.delete"
+  | "vm.snapshots.restore"
+  | "vm.disk.write";
 
 export type NovaEventName =
   | "project.opened"
@@ -25,7 +43,13 @@ export type NovaEventName =
   | "file.deleted"
   | "command.executed"
   | "plugin.activated"
-  | "plugin.deactivated";
+  | "plugin.deactivated"
+  // VM events
+  | "vm.machine.created"
+  | "vm.machine.deleted"
+  | "vm.machine.stateChanged"
+  | "vm.snapshot.created"
+  | "vm.snapshot.restored";
 
 export type NovaUIExtensionPoint =
   | "editor-panel"
@@ -133,6 +157,41 @@ export interface NovaModelMetadata {
 
 export type NovaLogLevel = "debug" | "info" | "warn" | "error";
 
+// VM Types for plugin inspection
+export type NovaVmMachineStatus = "stopped" | "running" | "paused" | "halted" | "fault";
+
+export interface NovaVmMachineInfo {
+  id: string;
+  name: string;
+  status: NovaVmMachineStatus;
+  ramKB: number;
+  diskKB: number;
+  width: number;
+  height: number;
+  pc: number;
+  cycles: number;
+  halted: boolean;
+  trap: string | null;
+}
+
+export interface NovaVmRegisterInfo {
+  index: number;
+  name: string;
+  value: number;
+}
+
+export interface NovaVmSnapshotInfo {
+  id: string;
+  machineId: string;
+  name: string;
+  timestamp: number;
+}
+
+export interface NovaVmDiskFile {
+  name: string;
+  size: number;
+}
+
 export interface NovaPluginLogger {
   debug(message: string, data?: unknown): Promise<void>;
   info(message: string, data?: unknown): Promise<void>;
@@ -179,6 +238,26 @@ export interface NovaPluginContext {
       icon?: string;
       blocks?: NovaUIBlock[];
     }): Promise<unknown>;
+  };
+  vm?: {
+    // Read-only inspection
+    listMachines(): Promise<NovaVmMachineInfo[]>;
+    getMachine(id: string): Promise<NovaVmMachineInfo | null>;
+    getRegisters(machineId: string): Promise<NovaVmRegisterInfo[]>;
+    readMemory(machineId: string, address: number, length: number): Promise<number[]>;
+    listDisk(machineId: string): Promise<NovaVmDiskFile[]>;
+    listSnapshots(machineId: string): Promise<NovaVmSnapshotInfo[]>;
+    // Lifecycle operations (require explicit permission)
+    createMachine(config: { name: string; ramKB: number; diskKB: number }): Promise<NovaVmMachineInfo>;
+    deleteMachine(id: string): Promise<{ ok: boolean }>;
+    powerOn(id: string): Promise<{ ok: boolean }>;
+    powerOff(id: string): Promise<{ ok: boolean }>;
+    reset(id: string): Promise<{ ok: boolean }>;
+    pause(id: string): Promise<{ ok: boolean }>;
+    resume(id: string): Promise<{ ok: boolean }>;
+    createSnapshot(machineId: string, name: string): Promise<NovaVmSnapshotInfo>;
+    deleteSnapshot(snapshotId: string): Promise<{ ok: boolean }>;
+    restoreSnapshot(snapshotId: string): Promise<{ ok: boolean; error?: string }>;
   };
   registerCommand(
     id: string,

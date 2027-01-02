@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { DeploymentManager } from "../../gateway/deployment/deploymentManager";
 import { createGatewayServer } from "../../gateway/server";

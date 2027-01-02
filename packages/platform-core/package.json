@@ -1,0 +1,21 @@
+{
+  "name": "@nova/platform-core",
+  "version": "0.1.0",
+  "description": "NOVA Platform shared core services - events, logging, notifications, tasks",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./events": "./src/events/eventBus.ts",
+    "./logging": "./src/logging/logger.ts",
+    "./notifications": "./src/notifications/notificationService.ts",
+    "./tasks": "./src/tasks/taskManager.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

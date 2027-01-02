@@ -4,6 +4,7 @@ import { PluginsView } from "./components/plugins/PluginsView";
 import { TopNav } from "./components/layout/TopNav";
 import { SettingsView } from "./components/settings/SettingsView";
 import { WorkspaceView } from "./components/workspace/WorkspaceView";
+import { OmniemuView } from "./components/omniemu/OmniemuView";
 import { AppProvider } from "./state/AppContext";
 import { type AppServices, useApp } from "./state/appServices";
 
@@ -21,6 +22,7 @@ function AppShell() {
         {view === "workspace" && <WorkspaceView />}
         {view === "settings" && <SettingsView />}
         {view === "plugins" && <PluginsView />}
+        {view === "omniemu" && <OmniemuView />}
       </div>
     </div>
   );

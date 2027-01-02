@@ -6,6 +6,7 @@ import { PluginRuntime } from "../core/plugins/runtime/pluginRuntime";
 import { PluginPackageManager } from "../core/plugins/packaging/packageManager";
 import { LocalCatalogProvider } from "../core/plugins/marketplace/localCatalogProvider";
 import { MarketplaceService } from "../core/plugins/marketplace/marketplaceService";
+import { lab as omniLab } from "@nova/omniemu";
 import type { AIProviderCapabilityReport } from "../core/ai/contracts";
 import { GatewayAIClient, type GatewayHealth } from "../core/ai/gatewayClient";
 import type { AIProviderRegistry } from "../core/ai/registry";
@@ -27,7 +28,7 @@ import { SettingsService } from "../core/settings/settingsService";
 import { createDefaultStorage } from "../core/storage/createStorage";
 import type { NovaStorageAdapter, StorageBackendInfo } from "../core/storage/storageAdapter";
 
-export type AppView = "dashboard" | "workspace" | "settings" | "plugins";
+export type AppView = "dashboard" | "workspace" | "settings" | "plugins" | "omniemu";
 
 export interface AppServices {
   storage: NovaStorageAdapter;
@@ -196,6 +197,47 @@ export function createAppServices(
       requestGeneration: async () => {
         throw new Error("Configure an AI provider in Settings to run plugin AI generation.");
       },
+    },
+    vm: {
+      listMachines: async () => omniLab.listMachines(),
+      getMachine: async (id) => omniLab.getMachine(id),
+      getRegisters: async (machineId) => omniLab.getRegisters(machineId),
+      readMemory: async (machineId, address, length) => omniLab.readMemory(machineId, address, length),
+      listDisk: async (machineId) => omniLab.listDiskFiles(machineId),
+      listSnapshots: async (machineId) => omniLab.listSnapshots(machineId),
+      createMachine: async (config) => {
+        const profile = {
+          id: crypto.randomUUID(),
+          name: config.name,
+          backend: "lattice" as const,
+          arch: "rv32" as const,
+          cpus: 1 as const,
+          ramKB: config.ramKB as 128 | 256 | 512 | 1024,
+          diskKB: config.diskKB as 64 | 128 | 256,
+          width: 320 as const,
+          height: 200 as const,
+          dpi: 160,
+          createdAt: Date.now(),
+        };
+        omniLab.create(profile);
+        const machines = omniLab.listMachines();
+        const created = machines[machines.length - 1];
+        if (!created) throw new Error("Failed to create machine");
+        return created;
+      },
+      deleteMachine: async (id) => omniLab.deleteMachine(id),
+      powerOn: async (id) => omniLab.setPower(id, true),
+      powerOff: async (id) => omniLab.setPower(id, false),
+      reset: async (id) => omniLab.resetMachine(id),
+      pause: async (id) => omniLab.pauseMachine(id),
+      resume: async (id) => omniLab.resumeMachine(id),
+      createSnapshot: async (machineId, name) => {
+        const snap = omniLab.createSnapshotFor(machineId, name);
+        if (!snap) throw new Error("Failed to create snapshot");
+        return snap;
+      },
+      deleteSnapshot: async (snapshotId) => omniLab.deleteSnapshotById(snapshotId),
+      restoreSnapshot: async (snapshotId) => omniLab.restoreSnapshotById(snapshotId),
     },
   });
   return {

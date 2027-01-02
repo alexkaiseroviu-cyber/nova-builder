@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  Cpu,
   Database,
   FolderKanban,
   Puzzle,
@@ -68,6 +69,20 @@ export function TopNav() {
         >
           <FolderKanban className="h-4 w-4" aria-hidden="true" />
           <span>Projects</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setView("omniemu")}
+          aria-current={view === "omniemu" ? "page" : undefined}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition sm:text-sm ${
+            view === "omniemu"
+              ? "bg-slate-800 text-white"
+              : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+          }`}
+        >
+          <Cpu className="h-4 w-4" aria-hidden="true" />
+          <span>OMNIEMU Lab</span>
         </button>
 
         <button

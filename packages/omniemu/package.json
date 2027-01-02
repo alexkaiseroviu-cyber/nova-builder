@@ -1,0 +1,23 @@
+{
+  "name": "@nova/omniemu",
+  "version": "0.1.0",
+  "description": "OMNIEMU virtual machine package - RV32I+M interpreter, firmware, assembler, and machine management",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cpu": "./src/omni/cpu.ts",
+    "./firmware": "./src/omni/firmware.ts",
+    "./assembler": "./src/omni/asm.ts",
+    "./machine": "./src/omni/lab.ts",
+    "./storage": "./src/omni/idb.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types src/omni/run-tests.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

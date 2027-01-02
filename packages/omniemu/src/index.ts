@@ -1,0 +1,34 @@
+// OMNIEMU Package Entry Point
+// Exports the core virtual machine functionality
+
+// CPU Interpreter
+export { Cpu } from "./omni/cpu.ts";
+export type { CpuImage, FirmwareImage } from "./omni/cpu.ts";
+
+// Firmware / Monitor
+export { getFirmware, buildFirmware } from "./omni/firmware.ts";
+
+// Assembler
+export { Asm } from "./omni/asm.ts";
+export { assemble, STARTER_SOURCE } from "./omni/assemble.ts";
+
+// Machine Management
+export { lab } from "./omni/lab.ts";
+export type { MachineStatus, LogLine, SnapMeta } from "./omni/lab.ts";
+
+// Storage
+export { idbGet, idbSet, idbDel, idbKeys, idbWrite } from "./omni/idb.ts";
+
+// Profiles & Layout
+export { defaultLattice, canStart } from "./omni/profiles.ts";
+export type { LatticeProfile, Profile } from "./omni/profiles.ts";
+export { RAM_BASE, DEV, PAL, X, LIMITS } from "./omni/layout.ts";
+
+// Disk
+export { listDisk, packDisk, upsertFile, removeFile, sanitizeName, seedDisk } from "./omni/disk.ts";
+
+// Saved State Migration
+export { migrateSavedState } from "./omni/saved-state.ts";
+
+// Console
+export { readConsole } from "./omni/console.ts";

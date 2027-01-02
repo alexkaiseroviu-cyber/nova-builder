@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "Self-owned modular AI application builder with pluggable AI providers, local-first project persistence, and optional deployment connectors.",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
     "dev:gateway": "tsx watch gateway/index.ts",
@@ -29,6 +32,7 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "@nova/omniemu": "*",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-css": "^6.3.1",
     "@codemirror/lang-html": "^6.4.12",

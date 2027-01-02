@@ -374,7 +374,7 @@ export function App() {
   );
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-bg text-fg">
+    <div className="omniemu-container flex h-full overflow-hidden bg-bg text-fg">
       <div className="sr-only" aria-live="polite">
         {snap.logs[0]?.text ?? ""}
       </div>

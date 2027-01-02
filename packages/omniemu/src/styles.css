@@ -1,28 +1,38 @@
 @import "tailwindcss";
 
+/*
+ * OMNIEMU design tokens mapped to NOVA BUILDER's Tailwind slate palette.
+ * Preserves OMNIEMU's functional styling (status, terminal, display) while
+ * unifying the visual foundation with NOVA.
+ */
 @theme {
-  --color-bg: #0e0f10;
-  --color-elevated: #17191c;
-  --color-subtle: #22262b;
-  --color-fg: #eceae4;
-  --color-muted: #9a9ea6;
-  --color-faint: #6c717a;
-  --color-line: #2c3138;
-  --color-accent: #d5d8de;
-  --color-accent-fg: #14161a;
-  --color-ok: #7f9a86;
-  --color-danger: #c46a5c;
-  --font-sans: "IBM Plex Sans", "Avenir Next", "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  /* Map OMNIEMU colors to NOVA's slate palette */
+  --color-bg: #020617;           /* slate-950 - deep dark background */
+  --color-elevated: #0f172a;     /* slate-900 - elevated surfaces */
+  --color-subtle: #1e293b;       /* slate-800 - subtle surfaces */
+  --color-fg: #f1f5f9;           /* slate-100 - primary text */
+  --color-muted: #94a3b8;        /* slate-400 - muted text */
+  --color-faint: #64748b;        /* slate-500 - faint text */
+  --color-line: #1e293b;         /* slate-800 - borders */
+  --color-accent: #818cf8;       /* indigo-400 - accent (matches NOVA focus) */
+  --color-accent-fg: #ffffff;    /* white - accent foreground */
+  --color-ok: #34d399;           /* emerald-400 - success/running */
+  --color-danger: #f87171;       /* red-400 - error/danger */
+
+  /* Typography - use NOVA's fonts */
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Border radius - use NOVA's scale */
+  --radius-sm: 0.5rem;   /* 8px */
+  --radius-md: 0.75rem;  /* 12px */
+  --radius-lg: 1rem;     /* 16px */
+  --radius-xl: 1.5rem;   /* 24px */
 }
 
 @layer base {
-  html,
-  body {
+  /* OMNIEMU container styles - scoped to avoid affecting NOVA */
+  .omniemu-container {
     height: 100%;
     overflow: hidden;
     background: var(--color-bg);
@@ -30,32 +40,38 @@
     font-family: var(--font-sans);
   }
 
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  .omniemu-container button:not(:disabled),
+  .omniemu-container [role="button"]:not(:disabled) {
     cursor: pointer;
   }
 
-  ::selection {
+  .omniemu-container ::selection {
     background: var(--color-accent);
     color: var(--color-accent-fg);
   }
 }
 
-.safe-x {
+/* OMNIEMU-specific utility classes */
+.omniemu-container .safe-x {
   padding-left: max(1rem, env(safe-area-inset-left));
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
-.safe-b {
+.omniemu-container .safe-b {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-.btn {
+.omniemu-container .pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Button styles mapped to NOVA design */
+.omniemu-container .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  height: 2.75rem;
+  height: 2.25rem;
   padding-inline: 1rem;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -67,79 +83,97 @@
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.btn:active:not(:disabled) {
+.omniemu-container .btn:active:not(:disabled) {
   transform: scale(0.98);
 }
 
-.btn:disabled {
+.omniemu-container .btn:disabled {
   opacity: 0.4;
   pointer-events: none;
 }
 
-.btn:focus-visible,
-.field:focus-visible {
+.omniemu-container .btn:focus-visible,
+.omniemu-container .field:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.btn-primary {
+.omniemu-container .btn-primary {
   background: var(--color-accent);
   color: var(--color-accent-fg);
 }
 
-.btn-line {
+.omniemu-container .btn-line {
   background: var(--color-elevated);
   color: var(--color-fg);
   border-color: var(--color-line);
 }
 
-.btn-ghost {
+.omniemu-container .btn-line:hover:not(:disabled) {
+  background: var(--color-subtle);
+}
+
+.omniemu-container .btn-ghost {
   background: transparent;
+  color: var(--color-muted);
+}
+
+.omniemu-container .btn-ghost:hover:not(:disabled) {
+  background: var(--color-subtle);
   color: var(--color-fg);
 }
 
-.btn-danger {
+.omniemu-container .btn-danger {
   background: transparent;
   color: var(--color-danger);
   border-color: var(--color-line);
 }
 
-.btn-icon {
-  width: 2.75rem;
+.omniemu-container .btn-danger:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.1);
+}
+
+.omniemu-container .btn-icon {
+  width: 2.25rem;
   padding-inline: 0;
 }
 
-.only-mobile {
-  display: flex;
+.omniemu-container .btn-tight {
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  height: 1.75rem;
 }
 
-@media (min-width: 48rem) {
-  .only-mobile {
-    display: none;
-  }
-}
-
-.field {
-  height: 2.75rem;
+/* Form field styles */
+.omniemu-container .field {
+  height: 2.25rem;
   width: 100%;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-line);
   background: var(--color-elevated);
   color: var(--color-fg);
   padding-inline: 0.75rem;
-  font-size: 1rem;
+  font-size: 0.875rem;
 }
 
-.btn-tight {
-  padding-inline: 0.25rem;
-  font-size: 0.75rem;
+.omniemu-container .field:focus {
+  border-color: var(--color-accent);
+  outline: none;
 }
 
-.pt-safe {
-  padding-top: env(safe-area-inset-top);
+/* Responsive mobile-only helper */
+.omniemu-container .only-mobile {
+  display: flex;
 }
 
-.display {
+@media (min-width: 48rem) {
+  .omniemu-container .only-mobile {
+    display: none;
+  }
+}
+
+/* Virtual display styling - preserve pixel-perfect rendering */
+.omniemu-container .display {
   display: block;
   width: min(100%, calc(34vh * var(--guest-w, 320) / var(--guest-h, 200)));
   height: auto;
@@ -147,15 +181,18 @@
   margin-inline: auto;
   image-rendering: pixelated;
   touch-action: none;
-  background: var(--color-bg);
+  background: #000000;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
 }
 
+/* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
-  .btn {
+  .omniemu-container .btn {
     transition: none;
   }
 
-  .btn:active:not(:disabled) {
+  .omniemu-container .btn:active:not(:disabled) {
     transform: none;
   }
 }

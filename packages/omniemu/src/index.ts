@@ -59,3 +59,30 @@ export type {
   CpuImageData,
 } from "./worker/worker-protocol.ts";
 export { WORKER_ERROR_CODES, WorkerProtocolError } from "./worker/worker-protocol.ts";
+
+// AI VM Tools
+export {
+  VM_TOOL_REGISTRY,
+  getToolById,
+  getToolsByCategory,
+  getReadOnlyTools,
+  getStateChangingTools,
+} from "./ai/vm-tool-schemas.ts";
+export type {
+  VmToolSchema,
+  VmToolCategory,
+} from "./ai/vm-tool-schemas.ts";
+export {
+  VmToolExecutor,
+  createVmToolExecutor,
+} from "./ai/vm-tool-executor.ts";
+export type {
+  VmToolResult,
+  ApprovalCallback,
+  AiGenerationCallback,
+  VmBridge,
+  VmMachineInfo,
+  VmRegisterInfo,
+  VmSnapshotInfo,
+  VmDiskFile,
+} from "./ai/vm-tool-executor.ts";

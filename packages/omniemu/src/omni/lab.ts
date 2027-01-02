@@ -1395,6 +1395,20 @@ class Lab {
     this.publish();
     return { ok: true };
   }
+
+  async restoreSnapshotById(snapshotId: string): Promise<{ ok: boolean; error?: string }> {
+    const meta = this.snaps.find((s) => s.id === snapshotId);
+    if (!meta) return { ok: false, error: "Snapshot not found" };
+    try {
+      await this.restore(snapshotId);
+      return { ok: true };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
 }
 
 export const lab = new Lab();

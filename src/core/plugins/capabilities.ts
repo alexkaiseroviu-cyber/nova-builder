@@ -433,6 +433,15 @@ export const CAPABILITY_CATALOG: Record<PluginPermission, CapabilityDescriptor> 
     requiresExplicitGrant: true,
     validatePolicy: allowAlways,
   },
+  "vm.snapshots.restore": {
+    id: "vm.snapshots.restore",
+    category: "VM",
+    label: "Restore machine snapshot",
+    description: "Restore a virtual machine to a previous snapshot state.",
+    risk: "high",
+    requiresExplicitGrant: true,
+    validatePolicy: allowAlways,
+  },
 };
 
 export function getCapabilityDescriptor(id: PluginPermission): CapabilityDescriptor {

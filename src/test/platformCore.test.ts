@@ -223,4 +223,61 @@ describe("TaskManager", () => {
     const task = manager.getTask(tasks[0]!.id);
     expect(task?.status).toBe("cancelled");
   });
+
+  it("never overwrites cancelled state when task resolves after cancellation", async () => {
+    const manager = new TaskManager();
+
+    const taskPromise = manager.run(
+      "Ignores Abort Task",
+      async () => {
+        // This task ignores the abort signal and resolves after a delay
+        await new Promise((r) => setTimeout(r, 50));
+        return "should not complete";
+      }
+    );
+
+    await new Promise((r) => setTimeout(r, 10));
+    const tasks = manager.getTasks({ status: "running" });
+    manager.cancel(tasks[0]!.id);
+
+    const task = await taskPromise;
+    expect(task.status).toBe("cancelled");
+    expect(task.result).toBeUndefined();
+  });
+
+  it("never overwrites cancelled state when task rejects after cancellation", async () => {
+    const manager = new TaskManager();
+
+    const taskPromise = manager
+      .run("Rejects After Cancel Task", async () => {
+        await new Promise((r) => setTimeout(r, 50));
+        throw new Error("Should not fail");
+      })
+      .catch((e) => e);
+
+    await new Promise((r) => setTimeout(r, 10));
+    const tasks = manager.getTasks({ status: "running" });
+    manager.cancel(tasks[0]!.id);
+
+    await taskPromise;
+    const task = manager.getTask(tasks[0]!.id);
+    expect(task?.status).toBe("cancelled");
+    expect(task?.error).toBeUndefined();
+  });
+
+  it("handles cancellation before execution", async () => {
+    const manager = new TaskManager();
+
+    // Start a task but cancel it immediately
+    const taskPromise = manager.run("Quick Task", async () => "result");
+    const tasks = manager.getTasks();
+    const task = tasks[0];
+    if (task) {
+      manager.cancel(task.id);
+    }
+
+    const result = await taskPromise;
+    // Task may have completed before cancellation, or been cancelled
+    expect(["completed", "cancelled"]).toContain(result.status);
+  });
 });

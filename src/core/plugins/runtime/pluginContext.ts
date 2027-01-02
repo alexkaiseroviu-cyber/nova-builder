@@ -109,6 +109,7 @@ export interface HostVmBridge {
   resume: (id: string) => Promise<{ ok: boolean }>;
   createSnapshot: (machineId: string, name: string) => Promise<VmSnapshotInfo>;
   deleteSnapshot: (snapshotId: string) => Promise<{ ok: boolean }>;
+  restoreSnapshot: (snapshotId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export interface PluginHostServices {
@@ -513,6 +514,12 @@ export class PluginHostContext {
         this.assertCapability("vm.snapshots.delete");
         if (!this.services.vm) return { ok: false };
         return this.services.vm.deleteSnapshot(String(args.id ?? ""));
+      }
+
+      case "vm.snapshots.restore": {
+        this.assertCapability("vm.snapshots.restore");
+        if (!this.services.vm) return { ok: false, error: "VM bridge not available" };
+        return this.services.vm.restoreSnapshot(String(args.id ?? ""));
       }
 
       default:

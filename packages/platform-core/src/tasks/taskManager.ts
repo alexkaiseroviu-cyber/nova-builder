@@ -69,10 +69,20 @@ export class TaskManager {
       this.notify();
 
       const result = await taskFn(controller.signal, (progress) => {
+        // Don't update progress if task was cancelled
+        if (controller.signal.aborted) return;
         task.progress = progress;
         options.onProgress?.(progress);
         this.notify();
       });
+
+      // Check if task was cancelled while running - never overwrite cancelled state
+      if (controller.signal.aborted) {
+        task.status = "cancelled";
+        task.completedAt = Date.now();
+        this.notify();
+        return task;
+      }
 
       task.status = "completed";
       task.completedAt = Date.now();
@@ -82,13 +92,16 @@ export class TaskManager {
       this.notify();
       return task;
     } catch (error) {
+      // Don't overwrite cancelled state with failed
       if (controller.signal.aborted) {
         task.status = "cancelled";
-      } else {
-        task.status = "failed";
-        task.error = error instanceof Error ? error.message : String(error);
-        options.onError?.(error instanceof Error ? error : new Error(String(error)));
+        task.completedAt = Date.now();
+        this.notify();
+        return task;
       }
+      task.status = "failed";
+      task.error = error instanceof Error ? error.message : String(error);
+      options.onError?.(error instanceof Error ? error : new Error(String(error)));
       task.completedAt = Date.now();
       this.notify();
       throw error;
@@ -100,13 +113,15 @@ export class TaskManager {
   cancel(id: string): boolean {
     const task = this.tasks.get(id);
     if (!task || !task.cancellable) return false;
+    if (task.status !== "running" && task.status !== "pending") return false;
 
     const controller = this.cancelControllers.get(id);
     if (controller) {
       controller.abort();
+      // Don't delete the controller here - the task function may still be running
+      // and needs access to the aborted signal. It will be cleaned up in finally.
       task.status = "cancelled";
       task.completedAt = Date.now();
-      this.cancelControllers.delete(id);
       this.notify();
       return true;
     }

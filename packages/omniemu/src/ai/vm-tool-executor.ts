@@ -61,6 +61,7 @@ export interface VmBridge {
   resume: (id: string) => Promise<{ ok: boolean }>;
   createSnapshot: (machineId: string, name: string) => Promise<VmSnapshotInfo>;
   deleteSnapshot: (snapshotId: string) => Promise<{ ok: boolean }>;
+  restoreSnapshot: (snapshotId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 // ===== Tool Execution Result =====
@@ -273,8 +274,13 @@ export class VmToolExecutor {
       case "vm.restore_snapshot": {
         if (!machineId) throw new Error("machineId required");
         const snapshotId = String(args.snapshotId);
-        // Note: restore requires snapshot data, which the bridge handles internally
-        return { ok: true, machineId, snapshotId, note: "Restore initiated" };
+        // Verify the snapshot belongs to this machine
+        const snapshots = await this.vmBridge.listSnapshots(machineId);
+        const snapshot = snapshots.find((s) => s.id === snapshotId);
+        if (!snapshot) {
+          throw new Error(`Snapshot ${snapshotId} not found for machine ${machineId}`);
+        }
+        return this.vmBridge.restoreSnapshot(snapshotId);
       }
 
       default:

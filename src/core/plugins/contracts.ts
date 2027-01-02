@@ -52,6 +52,7 @@ export const PLUGIN_CAPABILITIES = [
   "vm.machine.pause",
   "vm.snapshots.create",
   "vm.snapshots.delete",
+  "vm.snapshots.restore",
 ] as const;
 
 export type PluginPermission = (typeof PLUGIN_CAPABILITIES)[number];
@@ -99,6 +100,7 @@ export const PLUGIN_PERMISSION_LABELS: Record<PluginPermission, string> = {
   "vm.machine.pause": "Pause or resume a virtual machine",
   "vm.snapshots.create": "Create a machine snapshot",
   "vm.snapshots.delete": "Delete a machine snapshot",
+  "vm.snapshots.restore": "Restore a machine snapshot",
 };
 
 export const APPROVED_PLUGIN_EVENTS = [

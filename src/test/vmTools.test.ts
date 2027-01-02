@@ -73,6 +73,7 @@ const createMockBridge = (): VmBridge => ({
     timestamp: Date.now(),
   }),
   deleteSnapshot: vi.fn().mockResolvedValue({ ok: true }),
+  restoreSnapshot: vi.fn().mockResolvedValue({ ok: true }),
 });
 
 describe("VM Tool Schemas", () => {

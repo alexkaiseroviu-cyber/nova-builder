@@ -37,6 +37,7 @@ export class OmniWorkerManager {
   private requestIdCounter = 0;
   private initialized = false;
   private terminated = false;
+  private running = false;
   private options: WorkerManagerOptions;
 
   constructor(options: WorkerManagerOptions = {}) {
@@ -125,6 +126,20 @@ export class OmniWorkerManager {
   }
 
   private handleMessage(response: WorkerResponse): void {
+    // Update running state based on response type
+    if (response.type === "STARTED" || response.type === "RESUMED") {
+      this.running = true;
+    } else if (
+      response.type === "PAUSED" ||
+      response.type === "STOPPED" ||
+      response.type === "HALTED" ||
+      response.type === "TRAP" ||
+      response.type === "TERMINATED" ||
+      response.type === "RESET"
+    ) {
+      this.running = false;
+    }
+
     // Handle unsolicited messages (frames, halted, trap)
     if (response.type === "FRAME") {
       this.options.onFrame?.(response.framebuffer, response.width, response.height);
@@ -169,6 +184,7 @@ export class OmniWorkerManager {
       this.pending.delete(id);
     }
     this.initialized = false;
+    this.running = false;
     this.worker = null;
     this.options.onCrash?.(error);
   }
@@ -271,6 +287,7 @@ export class OmniWorkerManager {
 
     this.terminated = true;
     this.initialized = false;
+    this.running = false;
 
     // Reject all pending requests
     for (const [id, pending] of this.pending) {
@@ -288,6 +305,6 @@ export class OmniWorkerManager {
   }
 
   get isRunning(): boolean {
-    return this.initialized && !this.terminated;
+    return this.running && this.initialized && !this.terminated;
   }
 }

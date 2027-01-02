@@ -32,6 +32,7 @@ export type NovaCapabilityId =
   | "vm.machine.pause"
   | "vm.snapshots.create"
   | "vm.snapshots.delete"
+  | "vm.snapshots.restore"
   | "vm.disk.write";
 
 export type NovaEventName =
@@ -256,6 +257,7 @@ export interface NovaPluginContext {
     resume(id: string): Promise<{ ok: boolean }>;
     createSnapshot(machineId: string, name: string): Promise<NovaVmSnapshotInfo>;
     deleteSnapshot(snapshotId: string): Promise<{ ok: boolean }>;
+    restoreSnapshot(snapshotId: string): Promise<{ ok: boolean; error?: string }>;
   };
   registerCommand(
     id: string,

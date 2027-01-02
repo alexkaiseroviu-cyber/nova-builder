@@ -45,6 +45,7 @@ const vmBridge: VmBridge = {
     return snap;
   },
   deleteSnapshot: async (snapshotId) => omniLab.deleteSnapshotById(snapshotId),
+  restoreSnapshot: async (snapshotId) => omniLab.restoreSnapshotById(snapshotId),
 };
 
 export function OmniemuView() {

@@ -237,6 +237,7 @@ export function createAppServices(
         return snap;
       },
       deleteSnapshot: async (snapshotId) => omniLab.deleteSnapshotById(snapshotId),
+      restoreSnapshot: async (snapshotId) => omniLab.restoreSnapshotById(snapshotId),
     },
   });
   return {
